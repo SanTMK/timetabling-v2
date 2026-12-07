@@ -255,10 +255,16 @@ def _describir(datos: DatosEscuela, elemento: Elemento) -> tuple[str, Enlace | N
     asignaturas = por_id(datos.asignaturas)
     divisiones = por_id(datos.divisiones)
     if tipo == "profesor" and int(ident) in profesores:
-        nombre = profesores[int(ident)].nombre
+        profesor = profesores[int(ident)]
+        nombre = profesor.nombre
+        limites = (
+            "carga mínima, máximos y tiempo continuo"
+            if profesor.carga_min_semanal_min > 0
+            else "máximos y tiempo continuo"
+        )
         textos = {
             "disponibilidad": f"la disponibilidad de {nombre}",
-            "carga": f"los límites de carga de {nombre} (máximos y tiempo continuo)",
+            "carga": f"los límites de carga de {nombre} ({limites})",
             "profesor": f"que {nombre} no puede estar en dos lugares a la vez",
         }
         return textos.get(elemento.familia, f"{elemento.familia} de {nombre}"), Enlace(

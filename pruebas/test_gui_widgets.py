@@ -90,6 +90,111 @@ def test_teclado(qtbot: Any) -> None:
     assert editor.leer() == [Disponibilidad(dia="M", inicio=420, fin=430)]
 
 
+def _con_franjas(qtbot: Any) -> EditorDisponibilidad:
+    """Lunes a miércoles con franjas de 40 min desde las 7:00 (7:00–7:40, 7:40–8:20…); jueves
+    y viernes sin franjas."""
+    editor = _editor(qtbot)
+    bandas = [Franja(1, d, i, 420 + 40 * i, 460 + 40 * i) for d in "LMX" for i in range(3)]
+    editor.configurar(["L", "M", "X", "J", "V"], 7 * 60, 9 * 60, bandas)  # type: ignore[arg-type]
+    return editor
+
+
+def test_ajustar_a_franjas(qtbot: Any) -> None:
+    editor = _con_franjas(qtbot)
+    qtbot.mouseClick(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 0, 470))
+    assert editor.leer() == [Disponibilidad(dia="L", inicio=460, fin=500)]
+    # Después de la última franja, el tramo llega al fin de la jornada.
+    qtbot.mouseClick(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 1, 510))
+    assert Disponibilidad(dia="M", inicio=500, fin=540) in editor.leer()
+    # Sin franjas ese día, o sin ajustar, se marcan 5 min.
+    qtbot.mouseClick(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 3, 470))
+    assert Disponibilidad(dia="J", inicio=470, fin=475) in editor.leer()
+    editor.ajustar = False
+    qtbot.mouseClick(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 2, 470))
+    assert Disponibilidad(dia="X", inicio=470, fin=475) in editor.leer()
+
+
+def test_arrastre_rapido_no_deja_huecos(qtbot: Any) -> None:
+    """Un solo movimiento del ratón de 7:00 a 8:55 marca todo el rango."""
+    editor = _editor(qtbot)
+    editor.herramienta = "no_disponible"
+    qtbot.mousePress(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 0, 420))
+    qtbot.mouseMove(editor, _punto(editor, 0, 535))
+    qtbot.mouseRelease(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 0, 535))
+    assert editor.leer() == [Disponibilidad(dia="L", inicio=420, fin=540, tipo="no_disponible")]
+
+
+def test_rectangulo_entre_dias(qtbot: Any) -> None:
+    editor = _con_franjas(qtbot)
+    editor.herramienta = "no_disponible"
+    cambios: list[bool] = []
+    editor.cambiado.connect(lambda: cambios.append(True))
+    qtbot.mousePress(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 0, 465))
+    qtbot.mouseMove(editor, _punto(editor, 2, 505))
+    assert editor.leer() == []  # Solo vista previa mientras se arrastra.
+    qtbot.mouseRelease(editor, Qt.MouseButton.LeftButton, pos=_punto(editor, 2, 505))
+    assert editor.leer() == [
+        Disponibilidad(dia=d, inicio=460, fin=540, tipo="no_disponible") for d in "LMX"
+    ]
+    assert cambios == [True]
+
+
+def test_encabezados_marcan_dias_y_horas(qtbot: Any) -> None:
+    editor = _con_franjas(qtbot)
+    ancho = editor._ancho_columna()
+    qtbot.mouseClick(editor, Qt.MouseButton.LeftButton,
+                     pos=QPoint(int(MARGEN_IZQ + 1.5 * ancho), MARGEN_SUP // 2))  # fmt: skip
+    assert editor.leer() == [Disponibilidad(dia="M", inicio=420, fin=540)]
+    editor.limpiar()
+    fila = _punto(editor, 0, 430)
+    qtbot.mouseClick(editor, Qt.MouseButton.LeftButton, pos=QPoint(MARGEN_IZQ // 2, fila.y()))
+    assert editor.leer() == [
+        *(Disponibilidad(dia=d, inicio=420, fin=460) for d in "LMX"),
+        *(Disponibilidad(dia=d, inicio=430, fin=435) for d in "JV"),
+    ]
+
+
+def test_teclado_salta_de_franja_en_franja(qtbot: Any) -> None:
+    editor = _con_franjas(qtbot)
+    editor.setFocus()
+    qtbot.keyClick(editor, Qt.Key.Key_Down)
+    qtbot.keyClick(editor, Qt.Key.Key_Space)
+    assert editor.leer() == [Disponibilidad(dia="L", inicio=460, fin=500)]
+
+
+def test_resumen_de_disponibilidad(ventana: Any, tmp_path: Any) -> None:
+    from timetabling.ejemplo import crear_ejemplo
+
+    ventana.abrir_proyecto(crear_ejemplo(tmp_path / "p.horario"))
+    profesores: Any = ventana.ir_a("profesores")
+    # Sin Luis para Ed. Física, Irene es la única para sus 10 h.
+    profesores.elegir("Luis Navarro")
+    profesores.asignaturas.marcar([])
+    _guardar(profesores)
+    profesores.elegir("Irene Castro")
+    profesores._resumir()
+    texto = profesores.resumen.text()
+    assert "Primaria: puede dar clase en 35 de 35 franjas" in texto
+    assert "✔ Debe dar 10 h en Primaria" in texto
+    profesores.carga_min.setValue(400)
+    editor = profesores.editor
+    for dia in "LMXJ":
+        editor.marcar(dia, editor.inicio, editor.fin, "no_disponible")
+    profesores._resumir()
+    texto = profesores.resumen.text()
+    assert "puede dar clase en 7 de 35 franjas" in texto
+    assert "✖ Caben a lo más 350 min a la semana y su carga mínima es de 400 min" in texto
+    assert (
+        "✖ Debe dar 10 h en Primaria (fijas o que nadie más puede impartir) y puede en 7 "
+        "franjas" in texto
+    )
+
+
+def _guardar(pantalla: Any) -> None:
+    pantalla.boton_guardar.click()
+    assert pantalla.formulario.texto_errores() == ""
+
+
 def test_aviso_de_franja_parcialmente_cubierta(ventana: Any, tmp_path: Any) -> None:
     from timetabling.ejemplo import crear_ejemplo
 

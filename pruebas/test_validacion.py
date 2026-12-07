@@ -242,6 +242,82 @@ def test_carga_minima_imposible() -> None:
     )
 
 
+def test_carga_minima_no_cabe_en_su_horario() -> None:
+    """Ana solo puede los lunes: 7 franjas de 50 min no alcanzan sus 400 min mínimos."""
+    datos = _datos()
+    ana = _profesor(datos, "Ana López")
+    ana.disponible_toda_la_jornada = False
+    ana.disponibilidad = [
+        Disponibilidad(dia="L", inicio=a_minutos("07:30"), fin=a_minutos("14:00"))
+    ]
+    ana.carga_min_semanal_min = 400
+    problema = _uno(
+        _errores(datos),
+        "Ana López debe tener al menos 400 min de clase, pero en las franjas en que puede dar "
+        "clase solo caben 350 min a la semana",
+    )
+    assert problema.entidad == "profesor" and problema.id == ana.id
+
+
+def test_carga_minima_acotada_por_maximo_diario_y_dias() -> None:
+    datos = _datos()
+    ana = _profesor(datos, "Ana López")
+    ana.carga_max_diaria_min = 100
+    ana.max_dias = 3
+    ana.carga_min_semanal_min = 400
+    _uno(_errores(datos), "Ana López debe tener al menos 400 min de clase, pero en las franjas "
+         "en que puede dar clase solo caben 300 min")  # fmt: skip
+
+
+def test_cargas_minimas_conjuntas() -> None:
+    """Ana y Bruno piden 1000 min cada uno, pero solo hay 1500 min de Español (Karla no tiene
+    mínimo): cada mínima por separado es posible, juntas no."""
+    datos = _datos()
+    _profesor(datos, "Ana López").carga_min_semanal_min = 1000
+    _profesor(datos, "Bruno Díaz").carga_min_semanal_min = 1000
+    problema = _uno(
+        _errores(datos),
+        "Las cargas mínimas de Ana López y Bruno Díaz piden 2000 min de clases sin profesor "
+        "fijo, pero las clases que pueden impartir suman 1500 min",
+    )
+    assert problema.entidad == "profesor"
+    assert len(_errores(datos)) == 1
+
+
+def test_cargas_minimas_conjuntas_posibles() -> None:
+    datos = _datos()
+    _profesor(datos, "Ana López").carga_min_semanal_min = 750
+    _profesor(datos, "Bruno Díaz").carga_min_semanal_min = 750
+    assert _errores(datos) == []
+
+
+def test_unico_habilitado_sin_disponibilidad() -> None:
+    """Luis deja de dar Ed. Física: Irene es la única para sus 10 h y solo puede los lunes."""
+    datos = _datos()
+    luis = _profesor(datos, "Luis Navarro")
+    luis.asignaturas = [a for a in luis.asignaturas if a != _asignatura(datos, "Ed. Física").id]
+    irene = _profesor(datos, "Irene Castro")
+    irene.disponible_toda_la_jornada = False
+    irene.disponibilidad = [
+        Disponibilidad(dia="L", inicio=a_minutos("07:30"), fin=a_minutos("14:00"))
+    ]
+    _uno(
+        _errores(datos),
+        "Irene Castro debe impartir 10 h en Primaria (nadie más está habilitado para "
+        "Ed. Física · 1°A, Ed. Física · 2°A, Ed. Física · 3°A y 2 más) pero solo está "
+        "disponible en 7 franjas de ese nivel",
+    )
+
+
+def test_unico_habilitado_sobre_carga_maxima() -> None:
+    datos = _datos()
+    luis = _profesor(datos, "Luis Navarro")
+    luis.asignaturas = [a for a in luis.asignaturas if a != _asignatura(datos, "Ed. Física").id]
+    _profesor(datos, "Irene Castro").carga_max_semanal_min = 300
+    _uno(_errores(datos), "Irene Castro debe impartir 500 min de clase (nadie más está "
+         "habilitado para")  # fmt: skip
+
+
 def test_espacio_inexistente() -> None:
     datos = _datos()
     _asignatura(datos, "Artes").espacio_requerido = "taller"

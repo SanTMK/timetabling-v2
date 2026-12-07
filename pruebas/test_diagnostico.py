@@ -70,6 +70,16 @@ def test_nombra_al_profesor_y_a_los_grupos() -> None:
     assert _es_minimo(datos, diagnostico)
 
 
+def test_nombra_la_carga_minima() -> None:
+    """Con carga mínima, el texto de la familia «carga» la menciona."""
+    datos = _ana_sobrecargada()
+    datos.profesores[ANA - 1].carga_min_semanal_min = 50
+    diagnostico = diagnosticar(datos)
+    assert "los límites de carga de Ana (carga mínima, máximos y tiempo continuo)" in (
+        diagnostico.mensaje
+    )
+
+
 def test_disponibilidad_en_el_nucleo() -> None:
     """Ana solo puede el lunes de 8:00 a 8:50 y es la profesora fija de las 2 h de 1°A."""
     datos = escuela_minima()

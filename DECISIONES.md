@@ -603,3 +603,12 @@ Formato: fecha · contexto · decisión · alternativa descartada.
   comprueba que coincidan. Las etiquetas con guion se publican como *pre-release*.
 - `workflow_dispatch` permite construir y probar sin publicar.
 
+### 2026-12-04 · Editor de disponibilidad por franjas
+- **Decisión:** el arrastre marca un rectángulo al soltar (antes pintaba la celda bajo el
+  cursor en cada movimiento y un arrastre rápido dejaba huecos de 5 min). Por defecto se ajusta
+  a los bordes de las franjas útiles de los niveles del profesor (los tramos entre franjas, como
+  los recesos, cuentan como un tramo); el modo libre de 5 min queda como opción.
+- El modelo de datos no cambia: se siguen guardando rangos en minutos con
+  `disponible_toda_la_jornada`.
+- El resumen en vivo usa las mismas cuentas que la validación (`minutos_en_horario`, horas
+  fijas o con un solo profesor habilitado), con los datos del formulario sin guardar.

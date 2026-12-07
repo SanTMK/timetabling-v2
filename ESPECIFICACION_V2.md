@@ -622,10 +622,17 @@ respaldo…, Proyectos recientes, Salir.
 **Editor de disponibilidad:**
 - cuadrícula de días × intervalos de 5 min entre la hora más temprana y la más tardía de los
   niveles del profesor;
-- se arrastra para marcar disponible (verde), preferible no (naranja) o no disponible (gris);
-- bandas tenues con las franjas de referencia de cada nivel;
+- se arrastra un rectángulo para marcar disponible (verde), preferible no (naranja) o no
+  disponible (gris); se marca al soltar, sin huecos, con vista previa mientras se arrastra;
+- «Ajustar a las franjas» (activo por defecto): cada marca se extiende a las franjas completas
+  de los niveles del profesor; desactivado, se marcan intervalos de 5 min;
+- clic o arrastre en el encabezado de los días marca días completos; en la columna de horas,
+  esa hora en toda la semana;
+- bandas tenues con las franjas de referencia de cada nivel, numeradas si son de un solo nivel;
 - «Copiar día a toda la semana» y «Limpiar»;
-- aviso si un rango deja una franja parcialmente cubierta.
+- aviso si un rango deja una franja parcialmente cubierta;
+- resumen en vivo: franjas en que puede dar clase por nivel, minutos que caben contra su carga
+  mínima y horas fijas o que nadie más puede impartir contra sus franjas libres.
 
 **Vista de horario:** misma disposición que Excel y PDF; color por asignatura; recesos en gris;
 escala Δ para profesores multinivel; 📌 en clases bloqueadas, ↻ en negrita en clases
