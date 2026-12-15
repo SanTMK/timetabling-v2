@@ -408,82 +408,83 @@ class ConstructorModelo:
     # ------------------------------------------------------------------ D7, D8
 
     def _d7(self) -> None:
+        """Cargas en horas-clase: cada franja ocupada cuenta 1, dure lo que dure."""
         for p in {q for q, _ in self.h.ocupa}:
             profesor = self.profesores[p]
             por_dia = self._franjas_profesor(p)
-            semana = [(self.h.ocupa[(p, f.id)], f.duracion) for fs in por_dia.values() for f in fs]
-            maximo_posible = sum(d for _, d in semana)
-            expr = sum(o * d for o, d in semana)
+            semana = [self.h.ocupa[(p, f.id)] for fs in por_dia.values() for f in fs]
             entidad = f"profesor:{p}"
-            if maximo_posible > profesor.carga_max_semanal_min:
-                self._r("carga", entidad, self.m.add(expr <= profesor.carga_max_semanal_min))
-            if profesor.carga_min_semanal_min > 0:
-                self._r("carga", entidad, self.m.add(expr >= profesor.carga_min_semanal_min))
+            if len(semana) > profesor.carga_max_semanal:
+                self._r("carga", entidad, self.m.add(sum(semana) <= profesor.carga_max_semanal))
+            if profesor.carga_min_semanal > 0:
+                self._r("carga", entidad, self.m.add(sum(semana) >= profesor.carga_min_semanal))
             for _dia, fs in por_dia.items():
-                if self._maximo_dia(fs) > profesor.carga_max_diaria_min:
+                if len(fs) > profesor.carga_max_diaria:
                     self._r(
                         "carga",
                         entidad,
                         self.m.add(
-                            sum(self.h.ocupa[(p, f.id)] * f.duracion for f in fs)
-                            <= profesor.carga_max_diaria_min
+                            sum(self.h.ocupa[(p, f.id)] for f in fs) <= profesor.carga_max_diaria
                         ),
                     )
             if profesor.max_dias is not None and len(por_dia) > profesor.max_dias:
                 dias = [self.dia_con_clase(p, dia) for dia in por_dia]
                 self._r("carga", entidad, self.m.add(sum(dias) <= profesor.max_dias))
-                # Corte: los minutos del día caben en el tope diario solo si da clase ese día.
+                # Corte: las clases del día caben en el tope diario solo si da clase ese día.
                 # Es redundante con lo anterior, pero refuerza la relajación lineal.
                 for dia, fs in por_dia.items():
-                    tope = min(profesor.carga_max_diaria_min, self._maximo_dia(fs))
-                    minutos = sum(self.h.ocupa[(p, f.id)] * f.duracion for f in fs)
+                    tope = min(profesor.carga_max_diaria, len(fs))
+                    clases = sum(self.h.ocupa[(p, f.id)] for f in fs)
                     self._r(
-                        "carga", entidad, self.m.add(minutos <= tope * self.dia_con_clase(p, dia))
+                        "carga", entidad, self.m.add(clases <= tope * self.dia_con_clase(p, dia))
                     )
-
-    def _maximo_dia(self, franjas: list[Franja]) -> int:
-        """Cota de minutos en un día: suma de la línea de tiempo cubierta por sus franjas."""
-        minutos: set[int] = set()
-        for f in franjas:
-            minutos.update(range(f.inicio, f.fin))
-        return len(minutos)
 
     def _d8(self) -> None:
-        """Por profesor y día: en cualquier ventana de M + P minutos hay a lo más M ocupados.
-        Basta con ventanas que empiezan al inicio de una franja o terminan al final de una."""
-        rejilla = self.calendario.rejilla
-        descanso = self.datos.configuracion.descanso_minimo_min
+        """Por profesor y día: a lo más `max_clases_seguidas` clases seguidas. Dos clases van
+        seguidas si entre el fin de una y el inicio de la otra hay menos de P minutos libres
+        (P = descanso mínimo; con P = 0, solo si van pegadas). Cruza niveles: `racha[g]` es una
+        cota inferior de la racha que termina en `g`, y basta con acotarla por arriba."""
+        descanso = max(1, self.datos.configuracion.descanso_minimo_min)
+        self._literales_d8: dict[tuple[int, str], cp_model.IntVar] = {}
         for p in {q for q, _ in self.h.ocupa}:
-            profesor = self.profesores[p]
-            limite = profesor.max_minutos_continuos
-            ventana = limite + descanso
-            for _dia, fs in self._franjas_profesor(p).items():
-                if self._maximo_dia(fs) <= limite:
+            limite = self.profesores[p].max_clases_seguidas
+            for dia, fs in self._franjas_profesor(p).items():
+                ordenadas = sorted(fs, key=lambda f: (f.inicio, f.fin))
+                previas = {
+                    g.id: [f for f in ordenadas if 0 <= g.inicio - f.fin < descanso]
+                    for g in ordenadas
+                }
+                # Racha más larga posible si se ocuparan todas (DAG: el inicio crece).
+                larga: dict[str, int] = {}
+                for g in ordenadas:
+                    larga[g.id] = 1 + max((larga[f.id] for f in previas[g.id]), default=0)
+                if max(larga.values(), default=0) <= limite:
                     continue
-                inicios = {f.inicio for f in fs} | {f.fin - ventana for f in fs}
-                vistas: set[tuple[tuple[str, int], ...]] = set()
-                for t in sorted(inicios):
-                    fin = t + ventana
-                    terminos = tuple(
-                        sorted(
-                            (f.id, min(f.fin, fin) - max(f.inicio, t))
-                            for f in fs
-                            if f.inicio < fin and t < f.fin
-                        )
-                    )
-                    cubiertos: set[int] = set()
-                    for f in fs:
-                        cubiertos.update(range(max(f.inicio, t), min(f.fin, fin)))
-                    if len(cubiertos) <= limite or terminos in vistas:
-                        continue
-                    vistas.add(terminos)
-                    # Con M en el mcd de Δ, el tope es exacto en la rejilla.
-                    tope = (limite // rejilla.delta) * rejilla.delta
-                    self._r(
-                        "carga",
-                        f"profesor:{p}",
-                        self.m.add(sum(self.h.ocupa[(p, fid)] * m for fid, m in terminos) <= tope),
-                    )
+                racha: dict[str, cp_model.IntVar] = {}
+                for g in ordenadas:
+                    r = self.m.new_int_var(0, larga[g.id], f"racha[{p},{dia},{g.id}]")
+                    racha[g.id] = r
+                    if larga[g.id] > limite:  # el tope va aparte para que se pueda relajar
+                        self._r("carga", f"profesor:{p}", self.m.add(r <= limite))
+                    o_g = self._da_clase(p, g)
+                    for f in previas[g.id]:
+                        # Si ambas están ocupadas: racha[g] ≥ racha[f] + 1.
+                        seguida = self.m.add(racha[g.id] >= racha[f.id] + 1)
+                        seguida.only_enforce_if([self._da_clase(p, f), o_g])
+                        self._r("carga", f"profesor:{p}", seguida)
+                    self.m.add(r >= o_g)
+
+    def _da_clase(self, p: int, franja: Franja) -> cp_model.IntVar:
+        """Literal «el profesor ocupa la franja» para D8. `ocupa` es entera (puede pasar de 1 si
+        se relaja D3 en el diagnóstico), así que no sirve como literal de activación: `b` vale 1
+        siempre que `ocupa` sea positiva (y el solver lo deja en 0 si no le conviene)."""
+        clave = (p, franja.id)
+        if clave not in self._literales_d8:
+            o = self.h.ocupa[clave]
+            b = self.m.new_bool_var(f"da[{p},{franja.id}]")
+            self.m.add(o == 0).only_enforce_if(~b)
+            self._literales_d8[clave] = b
+        return self._literales_d8[clave]
 
     # ------------------------------------------------------------------ D9, D10
 

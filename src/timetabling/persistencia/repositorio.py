@@ -538,11 +538,11 @@ class Repositorio:
                 "nombre": p.nombre,
                 "activo": int(p.activo),
                 "disponible_toda_la_jornada": int(p.disponible_toda_la_jornada),
-                "carga_max_semanal_min": p.carga_max_semanal_min,
-                "carga_max_diaria_min": p.carga_max_diaria_min,
-                "carga_min_semanal_min": p.carga_min_semanal_min,
+                "carga_max_semanal": p.carga_max_semanal,
+                "carga_max_diaria": p.carga_max_diaria,
+                "carga_min_semanal": p.carga_min_semanal,
                 "max_dias": p.max_dias,
-                "max_minutos_continuos": p.max_minutos_continuos,
+                "max_clases_seguidas": p.max_clases_seguidas,
             },
         )
         self._reemplazar_hijos(
@@ -856,11 +856,11 @@ class Repositorio:
                     suplencia_grados=[
                         g["grado_id"] for g in grados[ident] if g["tipo"] == "suplencia"
                     ],
-                    carga_max_semanal_min=f["carga_max_semanal_min"],
-                    carga_max_diaria_min=f["carga_max_diaria_min"],
-                    carga_min_semanal_min=f["carga_min_semanal_min"],
+                    carga_max_semanal=f["carga_max_semanal"],
+                    carga_max_diaria=f["carga_max_diaria"],
+                    carga_min_semanal=f["carga_min_semanal"],
                     max_dias=f["max_dias"],
-                    max_minutos_continuos=f["max_minutos_continuos"],
+                    max_clases_seguidas=f["max_clases_seguidas"],
                 )
             )
         return resultado

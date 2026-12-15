@@ -176,14 +176,16 @@ def test_resumen_de_disponibilidad(ventana: Any, tmp_path: Any) -> None:
     texto = profesores.resumen.text()
     assert "Primaria: puede dar clase en 35 de 35 franjas" in texto
     assert "✔ Debe dar 10 h en Primaria" in texto
-    profesores.carga_min.setValue(400)
+    profesores.carga_min.setValue(8)
     editor = profesores.editor
     for dia in "LMXJ":
         editor.marcar(dia, editor.inicio, editor.fin, "no_disponible")
     profesores._resumir()
     texto = profesores.resumen.text()
     assert "puede dar clase en 7 de 35 franjas" in texto
-    assert "✖ Caben a lo más 350 min a la semana y su carga mínima es de 400 min" in texto
+    assert (
+        "✖ Caben a lo más 7 horas-clase a la semana y su carga mínima es de 8 horas-clase" in texto
+    )
     assert (
         "✖ Debe dar 10 h en Primaria (fijas o que nadie más puede impartir) y puede en 7 "
         "franjas" in texto

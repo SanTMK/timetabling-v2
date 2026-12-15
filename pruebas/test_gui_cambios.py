@@ -130,10 +130,10 @@ def test_nombre_repetido(con_pequeno: VentanaPrincipal, qtbot: Any) -> None:
 
 def test_traducir_errores_de_pydantic() -> None:
     with pytest.raises(ValidationError) as error:
-        Profesor(nombre=" ", carga_max_semanal_min=-1, max_dias=9)
+        Profesor(nombre=" ", carga_max_semanal=-1, max_dias=9)
     traducidos = traducir(error.value)
     assert traducidos["nombre"] == "El campo «nombre del profesor» no puede quedar vacío."
-    assert traducidos["carga_max_semanal_min"] == "Debe ser mayor o igual que 0."
+    assert traducidos["carga_max_semanal"] == "Debe ser mayor o igual que 0."
     assert traducidos["max_dias"] == "Debe ser menor o igual que 7."
     with pytest.raises(ValidationError) as error:
         Nivel(nombre="X", inicio_jornada=600, fin_jornada=500)
@@ -189,7 +189,7 @@ def test_profesor_en_uso_se_desactiva(con_pequeno: VentanaPrincipal) -> None:
 def test_doble_clic_en_validacion_navega(con_pequeno: VentanaPrincipal, qtbot: Any) -> None:
     profesores: Any = con_pequeno.ir_a("profesores")
     profesores.elegir("Irene Castro")
-    profesores.carga_min.setValue(900)
+    profesores.carga_min.setValue(18)
     _clic(qtbot, profesores.boton_guardar)
     validacion: Any = con_pequeno.ir_a("validacion")
     fila = next(i for i, p in enumerate(validacion.problemas) if "Irene Castro" in p.mensaje)

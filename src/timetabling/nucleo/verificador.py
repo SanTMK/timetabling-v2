@@ -151,18 +151,18 @@ class _Verificador:
     def d7_minima(self, colocaciones: list[Colocacion]) -> None:
         if self.parcial:
             return
-        minutos: dict[int, int] = defaultdict(int)
+        clases: dict[int, int] = defaultdict(int)
         for c in colocaciones:
             for p in c.profesores:
-                minutos[p] += self.calendario.franjas[c.franja_id].duracion
+                clases[p] += 1
         for profesor in self.datos.profesores:
             if not profesor.activo or profesor.id is None:
                 continue
-            if minutos[profesor.id] < profesor.carga_min_semanal_min:
+            if clases[profesor.id] < profesor.carga_min_semanal:
                 self.violacion(
                     "D7",
-                    f"{profesor.nombre} tiene {minutos[profesor.id]} min de clase y su carga "
-                    f"mínima es de {profesor.carga_min_semanal_min} min.",
+                    f"{profesor.nombre} tiene {clases[profesor.id]} horas-clase y su carga "
+                    f"mínima es de {profesor.carga_min_semanal}.",
                 )
 
     def _por_clase_y_dia(

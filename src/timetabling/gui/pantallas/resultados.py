@@ -118,8 +118,8 @@ class PantallaResultados(Pantalla):
         self.por_profesor = _PestanaVista("&Profesor:")
         self.por_espacio = _PestanaVista("&Espacio:")
         self.penalizaciones = _tabla(["Criterio", "Valor", "Peso", "Ponderado"])
-        self.carga = _tabla(["Profesor", "Minutos", "Mínimo", "Máximo", "% del máximo", "Días",
-                             "Minutos de hueco"])  # fmt: skip
+        self.carga = _tabla(["Profesor", "Horas-clase", "Mínimo", "Máximo", "% del máximo",
+                             "Minutos", "Días", "Minutos de hueco"])  # fmt: skip
         cambios = QWidget()
         capa_cambios = QVBoxLayout(cambios)
         self.resumen_cambios = QLabel()
@@ -293,8 +293,8 @@ class PantallaResultados(Pantalla):
         cargas = carga_docente(s, self.sesion.datos)
         self.carga.setRowCount(len(cargas))
         for i, c in enumerate(cargas):
-            valores = [c.nombre, c.minutos, c.minimo, c.maximo, f"{c.porcentaje:.1f}", c.dias,
-                       c.minutos_hueco]  # fmt: skip
+            valores = [c.nombre, c.horas, c.minimo, c.maximo, f"{c.porcentaje:.1f}", c.minutos,
+                       c.dias, c.minutos_hueco]  # fmt: skip
             for j, valor in enumerate(valores):
                 self.carga.setItem(i, j, QTableWidgetItem(str(valor)))
 

@@ -154,7 +154,7 @@ Las horas se manejan en **minutos desde medianoche** (`int`). Los días válidos
 | `ReglasAsignatura` | `max_horas_dia` (2), `bloque_doble` (`no`/`preferido`/`obligatorio`), `franjas_prohibidas`, `franjas_preferidas` | Se pueden **sobrescribir por nivel** (`ReglasAsignaturaNivel`: `asignatura_id`, `nivel_id` y los mismos campos opcionales) |
 | `RangoFranjas` | `dias` (todos si vacío), `desde_indice`, `hasta_indice` **o** `desde`, `hasta` (HH:MM) | Ejemplo: «Ed. Física no en la 1.ª hora», «Matemáticas antes de las 11:00» |
 | `PlanEstudios` | `grado_id`, `asignatura_id`, `horas_semanales` (en horas-clase del nivel) | Guardar 0 elimina la fila |
-| `Profesor` | `nombre`, `activo` (sí), `asignaturas`, `grados`, `disponibilidad`, `disponible_toda_la_jornada` (sí), `eventos`, `suplencia_asignaturas`, `suplencia_grados`, `carga_max_semanal_min` (2400), `carga_max_diaria_min` (480), `carga_min_semanal_min` (0), `max_dias` (opcional), `max_minutos_continuos` (200) | Nombre único entre activos. **No se borra si aparece en un horario guardado**: se desactiva (§6.3). |
+| `Profesor` | `nombre`, `activo` (sí), `asignaturas`, `grados`, `disponibilidad`, `disponible_toda_la_jornada` (sí), `eventos`, `suplencia_asignaturas`, `suplencia_grados`, `carga_max_semanal` (50), `carga_max_diaria` (10), `carga_min_semanal` (0), `max_dias` (opcional), `max_clases_seguidas` (5); las cargas van en **horas-clase** (cada franja cuenta 1, dure lo que dure) | Nombre único entre activos. **No se borra si aparece en un horario guardado**: se desactiva (§6.3). |
 | `Disponibilidad` | `dia`, `inicio`, `fin`, `tipo` (`disponible`/`preferible_no`/`no_disponible`) | Con `disponible_toda_la_jornada`, el profesor puede dar clase en toda la jornada de sus niveles salvo en los rangos `no_disponible`. Sin esa marca, solo puede en los rangos `disponible`. |
 | `Espacio` | `nombre`, `tipo`, `cantidad` (1) | Capacidad de un tipo = Σ cantidades |
 | `AliasImportacion` | `texto`, `asignatura_id` | Tabla editable para la importación (§15) |
@@ -258,7 +258,7 @@ de una solución, esa solución se marca **«desactualizada»**:
    con `m = margen_traslado_min` solo entre niveles distintos. Se calculan los **cliques
    maximales** (Bron–Kerbosch con pivote, incluidas las franjas aisladas).
 5. **Rejilla temporal:** paso `Δ = mcd` de todos los límites de franjas, recesos y márgenes, con
-   mínimo 5 min. Cada franja cubre un conjunto de «ticks». Se usa para D8 y B1 sobre la línea
+   mínimo 5 min. Cada franja cubre un conjunto de «ticks». Se usa para B1 sobre la línea
    de tiempo **real** del profesor, cruzando niveles.
 6. **Validez para un profesor:** la franja cabe completa en su disponibilidad efectiva de ese día
    (rangos contiguos fusionados), no se cruza con `no_disponible` ni con un evento al que asiste.
@@ -290,8 +290,8 @@ de una solución, esa solución se marca **«desactualizada»**:
 | D4 | Competencia | Por poda de variables |
 | D5 | Disponibilidad | Por poda de variables |
 | D6 | Continuidad docente | Clase sin profesores fijos: `Σ_p y = 1` y `x[c,p,s] ≤ y[c,p]`. Con profesores fijos: todos están en cada franja de la clase (`x[c,p,s] = z[c,s]`). |
-| D7 | Carga | Minutos semanales entre `carga_min_semanal_min` y `carga_max_semanal_min`; minutos diarios ≤ máximo (solo si puede excederse); días con clase ≤ `max_dias` |
-| D8 | Tiempo continuo máximo | Por profesor, día y tick `t`: `Σ ocupado[p, t … t+M+P) ≤ M/Δ`, con `M = max_minutos_continuos` y `P = descanso_minimo_min`. **Cruza niveles**; los recesos y huecos cuentan como descanso. |
+| D7 | Carga | Horas-clase semanales (franjas ocupadas) entre `carga_min_semanal` y `carga_max_semanal`; horas-clase diarias ≤ `carga_max_diaria` (solo si puede excederse); días con clase ≤ `max_dias` |
+| D8 | Clases seguidas | Por profesor y día, ninguna racha de más de `max_clases_seguidas` clases. Dos clases van seguidas si entre el fin de una y el inicio de la otra hay menos de `P = descanso_minimo_min` minutos libres (con `P = 0`, solo si van pegadas). **Cruza niveles**; los recesos y huecos de al menos `P` minutos cortan la racha. |
 | D9 | Espacios especiales | Por tipo y clique: clases que lo requieren ≤ capacidad |
 | D10 | Máximo diario por asignatura | Por destinatario, asignatura y día: `Σ ≤ max_horas_dia` (de las reglas efectivas del nivel). Con máximo 2, prohibidos los pares no adyacentes. |
 | D11 | Bloque doble obligatorio | Variables de par `b` sobre franjas adyacentes y sueltas `u`: `z[s] = Σ b + u[s]`, `Σ u ≤ horas % 2` |

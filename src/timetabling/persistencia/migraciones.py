@@ -5,15 +5,17 @@ Versiones del esquema (§6.2). `esquema.sql` describe siempre la versión actual
 en la versión 1 y no comparte numeración con la versión anterior (esquema v6).
 """
 
+import json
+import math
 import sqlite3
+from collections import Counter
 from collections.abc import Callable
 from importlib import resources
 
-VERSION_ESQUEMA = 1
+VERSION_ESQUEMA = 2
 APLICACION = "timetabling-v2"
 
 Migracion = Callable[[sqlite3.Connection], None]
-MIGRACIONES: dict[int, Migracion] = {}
 
 
 class ErrorProyecto(Exception):
@@ -96,3 +98,102 @@ def migrar(con: sqlite3.Connection, desde: int) -> int:
             "UPDATE metadatos SET valor = ? WHERE clave = 'version_esquema'", (str(destino),)
         )
     return VERSION_ESQUEMA
+
+
+# ---------------------------------------------------------------------------- v1 → v2
+
+
+def duracion_de_referencia(con: sqlite3.Connection, profesor_id: int) -> int:
+    """Duración de clase del nivel donde el profesor da (o puede dar) más horas: sus clases
+    fijas y las clases sin profesor fijo de sus asignaturas y grados. Si no hay ninguna, el de
+    los grados que tiene habilitados; si tampoco, la duración más común de los niveles (o 45).
+    En empate gana la duración más corta (la que deja más horas-clase)."""
+    horas: Counter[int] = Counter()
+    filas = con.execute(
+        """
+        SELECT n.duracion_min, c.horas_semanales
+        FROM clases c
+        JOIN clase_destinatarios d ON d.clase_id = c.id AND d.orden = 0
+        JOIN grupos g ON g.id = d.grupo_id
+        JOIN grados gr ON gr.id = g.grado_id
+        JOIN niveles n ON n.id = gr.nivel_id
+        WHERE c.id IN (SELECT clase_id FROM clase_profesores WHERE profesor_id = :p)
+           OR (NOT EXISTS (SELECT 1 FROM clase_profesores WHERE clase_id = c.id)
+               AND c.asignatura_id IN (SELECT asignatura_id FROM profesor_asignaturas
+                                       WHERE profesor_id = :p AND tipo = 'imparte')
+               AND gr.id IN (SELECT grado_id FROM profesor_grados
+                             WHERE profesor_id = :p AND tipo = 'imparte'))
+        """,
+        {"p": profesor_id},
+    ).fetchall()
+    for duracion, h in filas:
+        horas[duracion] += h
+    if not horas:
+        for (duracion,) in con.execute(
+            """
+            SELECT n.duracion_min FROM profesor_grados pg
+            JOIN grados gr ON gr.id = pg.grado_id JOIN niveles n ON n.id = gr.nivel_id
+            WHERE pg.profesor_id = ? AND pg.tipo = 'imparte'
+            """,
+            (profesor_id,),
+        ):
+            horas[duracion] += 1
+    if not horas:
+        for (duracion,) in con.execute("SELECT duracion_min FROM niveles"):
+            horas[duracion] += 1
+    if not horas:
+        return 45
+    mas = max(horas.values())
+    return min(d for d, n in horas.items() if n == mas)
+
+
+def _a_horas_clase(con: sqlite3.Connection) -> None:
+    """Las cargas del profesor pasan de minutos a horas-clase (cada franja cuenta 1). Se
+    divide entre la duración de su nivel principal; la mínima se redondea hacia abajo y los
+    máximos hacia arriba, para que ningún límite quede más estricto que antes. Los valores se
+    acotan a los topes de la interfaz (si no, al abrir y guardar el profesor se recortarían).
+
+    Con descanso mínimo 0, el máximo continuo en minutos no restringía nada (en una ventana de
+    M minutos no caben más de M ocupados): se conserva así, con el tope de clases seguidas."""
+    # Los topes van aquí y no importados del dominio: una migración no debe cambiar si cambia
+    # el modelo después.
+    tope_semanal, tope_diario, tope_seguidas = 500, 60, 60
+    fila = con.execute("SELECT datos FROM configuracion WHERE id = 1").fetchone()
+    descanso = json.loads(fila[0]).get("descanso_minimo_min", 10) if fila else 10
+    nuevas = {
+        "carga_max_semanal": 50,
+        "carga_max_diaria": 10,
+        "carga_min_semanal": 0,
+        "max_clases_seguidas": 5,
+    }
+    for columna, valor in nuevas.items():
+        con.execute(f"ALTER TABLE profesores ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {valor}")
+    filas = con.execute(
+        "SELECT id, carga_max_semanal_min, carga_max_diaria_min, carga_min_semanal_min, "
+        "max_minutos_continuos FROM profesores"
+    ).fetchall()
+    for ident, max_semana, max_dia, min_semana, continuos in filas:
+        d = duracion_de_referencia(con, ident)
+        con.execute(
+            "UPDATE profesores SET carga_max_semanal = ?, carga_max_diaria = ?, "
+            "carga_min_semanal = ?, max_clases_seguidas = ? WHERE id = ?",
+            (
+                min(tope_semanal, math.ceil(max_semana / d)),
+                min(tope_diario, math.ceil(max_dia / d)),
+                min(tope_semanal, min_semana // d),
+                tope_seguidas
+                if descanso == 0
+                else min(tope_seguidas, max(1, math.ceil(continuos / d))),
+                ident,
+            ),
+        )
+    for columna in (
+        "carga_max_semanal_min",
+        "carga_max_diaria_min",
+        "carga_min_semanal_min",
+        "max_minutos_continuos",
+    ):
+        con.execute(f"ALTER TABLE profesores DROP COLUMN {columna}")
+
+
+MIGRACIONES: dict[int, Migracion] = {2: _a_horas_clase}

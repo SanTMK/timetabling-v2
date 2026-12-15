@@ -74,20 +74,29 @@ def ocupacion_maxima(intervalos: Iterable[tuple[int, int]], inicio: int, fin: in
     return max((sum(1 for a, b in dentro if a <= t < b) for t in puntos), default=0)
 
 
-def excede_continuo(intervalos: Iterable[tuple[int, int]], maximo: int, descanso: int) -> bool:
-    """D8: en alguna ventana de `maximo + descanso` minutos hay más de `maximo` ocupados. El
-    máximo se alcanza con la ventana empezando al inicio de un intervalo o terminando al final
-    de uno, así que basta revisar esas ventanas."""
+def racha_maxima(intervalos: Iterable[tuple[int, int]], descanso: int) -> int:
+    """D8: la cadena más larga de clases seguidas. Dos clases van seguidas si entre el fin de
+    una y el inicio de la otra hay menos de `descanso` minutos libres (con 0, solo si van
+    pegadas). Intervalos traslapados no se encadenan."""
     lista = sorted(set(intervalos))
-    ventana = maximo + descanso
-    candidatos = {a for a, _ in lista} | {b - ventana for _, b in lista}
-    for t in candidatos:
-        minutos: set[int] = set()
-        for a, b in lista:
-            minutos.update(range(max(a, t), min(b, t + ventana)))
-        if len(minutos) > maximo:
-            return True
-    return False
+    descanso = max(1, descanso)
+    larga: list[int] = []
+    for j, (inicio, _) in enumerate(lista):
+        previas = [larga[i] for i, (_, fin) in enumerate(lista[:j]) if 0 <= inicio - fin < descanso]
+        larga.append(1 + max(previas, default=0))
+    return max(larga, default=0)
+
+
+def excede_seguidas(intervalos: Iterable[tuple[int, int]], maximo: int, descanso: int) -> bool:
+    return racha_maxima(intervalos, descanso) > maximo
+
+
+def _seguidas(n: int) -> str:
+    return "1 clase seguida" if n == 1 else f"{n} clases seguidas"
+
+
+def _horas_clase(n: int) -> str:
+    return f"{n} hora-clase" if n == 1 else f"{n} horas-clase"
 
 
 class Conflictos:
@@ -139,8 +148,8 @@ class Conflictos:
         self._asignatura: dict[
             tuple[int, int, str], list[tuple[Franja, Destinatario, Colocacion]]
         ] = defaultdict(list)
-        self._minutos_dia: dict[tuple[int, str], int] = defaultdict(int)
-        self._minutos: dict[int, int] = defaultdict(int)
+        self._clases_dia: dict[tuple[int, str], int] = defaultdict(int)
+        self._clases: dict[int, int] = defaultdict(int)
 
     def _texto_destinatarios(self, clase: Clase) -> str:
         try:
@@ -163,8 +172,8 @@ class Conflictos:
             )
         for p in colocacion.profesores:
             self._profesor[(p, franja.dia)].append((franja, colocacion))
-            self._minutos_dia[(p, franja.dia)] += franja.duracion
-            self._minutos[p] += franja.duracion
+            self._clases_dia[(p, franja.dia)] += 1
+            self._clases[p] += 1
         if info.tipo_espacio:
             self._tipo[(info.tipo_espacio, franja.dia)].append((franja, colocacion))
 
@@ -186,8 +195,8 @@ class Conflictos:
             sin(self._asignatura[(d.grupo_id, info.clase.asignatura_id, franja.dia)], 2)
         for p in colocacion.profesores:
             sin(self._profesor[(p, franja.dia)], 1)
-            self._minutos_dia[(p, franja.dia)] -= franja.duracion
-            self._minutos[p] -= franja.duracion
+            self._clases_dia[(p, franja.dia)] -= 1
+            self._clases[p] -= 1
         if info.tipo_espacio:
             sin(self._tipo[(info.tipo_espacio, franja.dia)], 1)
 
@@ -563,25 +572,25 @@ class Conflictos:
     ) -> list[Motivo]:
         p = profesor.id or 0
         motivos: list[Motivo] = []
-        semana = self._minutos.get(p, 0) + franja.duracion
-        if semana > profesor.carga_max_semanal_min:
+        semana = self._clases.get(p, 0) + 1
+        if semana > profesor.carga_max_semanal:
             motivos.append(
                 Motivo(
                     "dura",
                     "D7",
                     f"{profesor.nombre} pasaría de su carga máxima semanal "
-                    f"({profesor.carga_max_semanal_min} min).",
+                    f"({_horas_clase(profesor.carga_max_semanal)}).",
                     info.clase.id,
                 )
             )
-        dia = self._minutos_dia.get((p, franja.dia), 0) + franja.duracion
-        if dia > profesor.carga_max_diaria_min:
+        dia = self._clases_dia.get((p, franja.dia), 0) + 1
+        if dia > profesor.carga_max_diaria:
             motivos.append(
                 Motivo(
                     "dura",
                     "D7",
                     f"{profesor.nombre} pasaría de su carga máxima diaria "
-                    f"({profesor.carga_max_diaria_min} min).",
+                    f"({_horas_clase(profesor.carga_max_diaria)}).",
                     info.clase.id,
                 )
             )
@@ -598,13 +607,14 @@ class Conflictos:
                     )
                 )
         intervalos = [(f.inicio, f.fin) for f, _ in del_dia] + [(franja.inicio, franja.fin)]
-        if excede_continuo(intervalos, profesor.max_minutos_continuos, self.descanso):
+        if excede_seguidas(intervalos, profesor.max_clases_seguidas, self.descanso):
+            pausa = f"un descanso de {self.descanso} min" if self.descanso else "un hueco"
             motivos.append(
                 Motivo(
                     "dura",
                     "D8",
-                    f"{profesor.nombre} pasaría de {profesor.max_minutos_continuos} min seguidos "
-                    f"sin un descanso de {self.descanso} min.",
+                    f"{profesor.nombre} pasaría de {_seguidas(profesor.max_clases_seguidas)} "
+                    f"sin {pausa}.",
                     info.clase.id,
                 )
             )

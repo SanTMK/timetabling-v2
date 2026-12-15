@@ -126,11 +126,12 @@ CREATE TABLE profesores (
     nombre TEXT NOT NULL,
     activo INTEGER NOT NULL,
     disponible_toda_la_jornada INTEGER NOT NULL,
-    carga_max_semanal_min INTEGER NOT NULL,
-    carga_max_diaria_min INTEGER NOT NULL,
-    carga_min_semanal_min INTEGER NOT NULL,
+    -- Cargas en horas-clase. Los DEFAULT son los que deja la migración v1 → v2 al agregarlas.
+    carga_max_semanal INTEGER NOT NULL DEFAULT 50,
+    carga_max_diaria INTEGER NOT NULL DEFAULT 10,
+    carga_min_semanal INTEGER NOT NULL DEFAULT 0,
     max_dias INTEGER,
-    max_minutos_continuos INTEGER NOT NULL
+    max_clases_seguidas INTEGER NOT NULL DEFAULT 5
 );
 CREATE UNIQUE INDEX profesores_nombre_activo ON profesores(nombre) WHERE activo = 1;
 

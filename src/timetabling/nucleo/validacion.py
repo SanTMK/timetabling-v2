@@ -67,6 +67,11 @@ def _horas(n: int) -> str:
     return f"{n} h"
 
 
+def _hc(n: int) -> str:
+    """Cantidad en horas-clase (cada franja cuenta 1, dure lo que dure)."""
+    return f"{n} hora-clase" if n == 1 else f"{n} horas-clase"
+
+
 def _unir(partes: list[str]) -> str:
     return ", ".join(partes[:-1]) + " y " + partes[-1] if len(partes) > 1 else "".join(partes)
 
@@ -141,17 +146,6 @@ class _Validador:
         reglas = asignatura.reglas_efectivas(nivel.id)
         comunes = self.calendario.utiles_comunes(grupos_de_clase(clase))
         return [f for f in comunes if not prohibida(reglas, f)]
-
-    def minutos_clase(self, clase: Clase) -> int:
-        nivel = self.nivel_de_clase(clase)
-        return clase.horas_semanales * (nivel.duracion_min if nivel else 0)
-
-    def minutos_disponibles(self, profesor: Profesor, nivel_id: int) -> int:
-        return sum(
-            f.duracion
-            for f in self.calendario.utiles_nivel.get(nivel_id, [])
-            if evaluar_franja(profesor, f).valida
-        )
 
     def franjas_validas(self, profesor: Profesor, nivel_id: int) -> int:
         return sum(
@@ -322,11 +316,11 @@ class _Validador:
             if nivel is None or nivel.id is None or not posibles:
                 continue
             clave = (clase.asignatura_id, nivel.id)
-            requeridos[clave] += self.minutos_clase(clase) * max(1, len(clase.profesores))
+            requeridos[clave] += clase.horas_semanales * max(1, len(clase.profesores))
             candidatos[clave].update(posibles)
         for (asignatura_id, nivel_id), requerido in sorted(requeridos.items()):
             capacidad = sum(
-                min(p.carga_max_semanal_min, self.minutos_disponibles(p, nivel_id))
+                self.clases_en_horario(p, [nivel_id])
                 for p in (self.profesores[i] for i in candidatos[(asignatura_id, nivel_id)])
             )
             if requerido > capacidad:
@@ -336,8 +330,8 @@ class _Validador:
                     "asignatura",
                     asignatura_id,
                     f"{asignatura} ({nivel})",
-                    f"{asignatura} en {nivel} requiere {requerido} min de clase a la semana y "
-                    f"los profesores habilitados solo pueden cubrir {capacidad} min.",
+                    f"{asignatura} en {nivel} requiere {_hc(requerido)} a la semana y los "
+                    f"profesores habilitados solo pueden cubrir {_hc(capacidad)}.",
                     "Habilite a más profesores o aumente su carga máxima o su disponibilidad.",
                 )
 
@@ -347,14 +341,14 @@ class _Validador:
             fijas = [c for c in self.datos.clases if profesor.id in c.profesores]
             if not fijas:
                 continue
-            minutos = sum(self.minutos_clase(c) for c in fijas)
-            if minutos > profesor.carga_max_semanal_min:
+            total = sum(c.horas_semanales for c in fijas)
+            if total > profesor.carga_max_semanal:
                 self.error(
                     "profesor",
                     profesor.id,
                     profesor.nombre,
-                    f"{profesor.nombre} tiene {minutos} min de clases con profesor fijo y su "
-                    f"carga máxima semanal es de {profesor.carga_max_semanal_min} min.",
+                    f"{profesor.nombre} tiene {_hc(total)} con profesor fijo y su carga "
+                    f"máxima semanal es de {_hc(profesor.carga_max_semanal)}.",
                     f"Aumente la carga máxima de {profesor.nombre} o reparta sus clases.",
                 )
             por_nivel: dict[int, int] = defaultdict(int)
@@ -388,15 +382,15 @@ class _Validador:
             if not unicas:
                 continue
             obligadas = unicas + [c for c in self.datos.clases if profesor.id in c.profesores]
-            minutos = sum(self.minutos_clase(c) for c in obligadas)
-            if minutos > profesor.carga_max_semanal_min:
+            total = sum(c.horas_semanales for c in obligadas)
+            if total > profesor.carga_max_semanal:
                 self.error(
                     "profesor",
                     profesor.id,
                     profesor.nombre,
-                    f"{profesor.nombre} debe impartir {minutos} min de clase (nadie más está "
+                    f"{profesor.nombre} debe impartir {_hc(total)} (nadie más está "
                     f"habilitado para {self.lista_clases(unicas)}) y su carga máxima semanal es "
-                    f"de {profesor.carga_max_semanal_min} min.",
+                    f"de {_hc(profesor.carga_max_semanal)}.",
                     f"Habilite a otro profesor para esas clases o aumente la carga máxima de "
                     f"{profesor.nombre}.",
                 )
@@ -430,54 +424,54 @@ class _Validador:
 
     def carga_minima(self) -> None:
         for profesor in self.datos.profesores:
-            if not profesor.activo or profesor.carga_min_semanal_min == 0:
+            if not profesor.activo or profesor.carga_min_semanal == 0:
                 continue
             posibles = [
                 c for c in self.datos.clases if profesor.id in self.posibles.get(c.id or 0, [])
             ]
-            alcanzable = sum(self.minutos_clase(c) for c in posibles)
-            if alcanzable < profesor.carga_min_semanal_min:
+            alcanzable = sum(c.horas_semanales for c in posibles)
+            if alcanzable < profesor.carga_min_semanal:
                 self.error(
                     "profesor",
                     profesor.id,
                     profesor.nombre,
-                    f"{profesor.nombre} debe tener al menos {profesor.carga_min_semanal_min} min "
-                    f"de clase, pero las clases que puede impartir suman {alcanzable} min.",
+                    f"{profesor.nombre} debe tener al menos {_hc(profesor.carga_min_semanal)}, "
+                    f"pero las clases que puede impartir suman {_hc(alcanzable)}.",
                     f"Habilite a {profesor.nombre} para más asignaturas o grados, o baje su "
                     "carga mínima.",
                 )
                 continue
             niveles = {n.id for c in posibles if (n := self.nivel_de_clase(c)) and n.id is not None}
-            tope = self.minutos_en_horario(profesor, niveles)
-            if tope < profesor.carga_min_semanal_min:
+            tope = self.clases_en_horario(profesor, niveles)
+            if tope < profesor.carga_min_semanal:
                 self.error(
                     "profesor",
                     profesor.id,
                     profesor.nombre,
-                    f"{profesor.nombre} debe tener al menos {profesor.carga_min_semanal_min} min "
-                    f"de clase, pero en las franjas en que puede dar clase solo caben {tope} min "
-                    "a la semana.",
+                    f"{profesor.nombre} debe tener al menos {_hc(profesor.carga_min_semanal)}, "
+                    f"pero en las franjas en que puede dar clase solo caben {_hc(tope)} a la "
+                    "semana.",
                     f"Baje la carga mínima de {profesor.nombre} o amplíe su disponibilidad.",
                 )
 
     def cargas_minimas_conjuntas(self) -> None:
         """Las cargas mínimas deben poder cumplirse a la vez: cada clase sin profesor fijo la da
-        un solo profesor. Con minutos divisibles es un flujo; si no alcanza, el corte mínimo da
+        un solo profesor. Con horas divisibles es un flujo; si no alcanza, el corte mínimo da
         un conjunto de profesores cuyas mínimas suman más que las clases que pueden impartir.
         Cada mínima se acota antes por lo que cabe en su horario, para no repetir errores."""
         minimos: dict[int, int] = {}
         for profesor in self.datos.profesores:
-            if not profesor.activo or profesor.carga_min_semanal_min == 0 or profesor.id is None:
+            if not profesor.activo or profesor.carga_min_semanal == 0 or profesor.id is None:
                 continue
             posibles = [
                 c for c in self.datos.clases if profesor.id in self.posibles.get(c.id or 0, [])
             ]
             niveles = {n.id for c in posibles if (n := self.nivel_de_clase(c)) and n.id is not None}
-            fijos = sum(self.minutos_clase(c) for c in posibles if profesor.id in c.profesores)
+            fijos = sum(c.horas_semanales for c in posibles if profesor.id in c.profesores)
             minimo = min(
-                profesor.carga_min_semanal_min,
-                self.minutos_en_horario(profesor, niveles),
-                sum(self.minutos_clase(c) for c in posibles),
+                profesor.carga_min_semanal,
+                self.clases_en_horario(profesor, niveles),
+                sum(c.horas_semanales for c in posibles),
             )
             if minimo - fijos > 0:
                 minimos[profesor.id] = minimo - fijos
@@ -494,7 +488,7 @@ class _Validador:
         infinito = sum(minimos.values()) + 1
         flujo = max_flow.SimpleMaxFlow()
         for clase in libres:
-            flujo.add_arc_with_capacity(fuente, nodo_clase[clase.id], self.minutos_clase(clase))
+            flujo.add_arc_with_capacity(fuente, nodo_clase[clase.id], clase.horas_semanales)
             for p in self.posibles.get(clase.id or 0, []):
                 if p in minimos:
                     flujo.add_arc_with_capacity(nodo_clase[clase.id], nodo_profesor[p], infinito)
@@ -508,9 +502,7 @@ class _Validador:
         conjunto = [p for p in minimos if nodo_profesor[p] in lado_sumidero]
         if not conjunto:
             return
-        disponibles = sum(
-            self.minutos_clase(c) for c in libres if nodo_clase[c.id] in lado_sumidero
-        )
+        disponibles = sum(c.horas_semanales for c in libres if nodo_clase[c.id] in lado_sumidero)
         pedidos = sum(minimos[p] for p in conjunto)
         nombres = [self.profesores[p].nombre for p in conjunto]
         quienes = _unir(nombres) if len(nombres) <= 6 else (
@@ -520,13 +512,13 @@ class _Validador:
             "profesor",
             conjunto[0],
             nombres[0],
-            f"Las cargas mínimas de {quienes} piden {pedidos} min de clases sin profesor fijo, "
-            f"pero las clases que pueden impartir suman {disponibles} min.",
+            f"Las cargas mínimas de {quienes} piden {_hc(pedidos)} sin profesor fijo, pero "
+            f"las clases que pueden impartir suman {_hc(disponibles)}.",
             "Baje sus cargas mínimas o habilítelos para más asignaturas o grados.",
         )
 
-    def minutos_en_horario(self, profesor: Profesor, niveles: Iterable[int]) -> int:
-        return minutos_en_horario(self.calendario, profesor, niveles)
+    def clases_en_horario(self, profesor: Profesor, niveles: Iterable[int]) -> int:
+        return clases_en_horario(self.calendario, profesor, niveles)
 
     def espacios(self) -> None:
         capacidad: dict[str, int] = defaultdict(int)
@@ -900,10 +892,10 @@ def texto_destinatario_seguro(datos: DatosEscuela, destinatario: Destinatario) -
         return f"grupo {destinatario.grupo_id}"
 
 
-def minutos_en_horario(calendario: Calendario, profesor: Profesor, niveles: Iterable[int]) -> int:
-    """Cota superior de los minutos que el profesor puede dar a la semana: el tiempo que cubren
-    las franjas útiles de esos niveles en que está disponible (sin contar dos veces las que se
-    traslapan), con su máximo diario, su máximo de días y su máximo semanal."""
+def clases_en_horario(calendario: Calendario, profesor: Profesor, niveles: Iterable[int]) -> int:
+    """Cota superior de las horas-clase que el profesor puede dar a la semana: por día, el
+    mayor número de franjas útiles de esos niveles en que está disponible y que no se
+    traslapan entre sí, con su máximo diario, su máximo de días y su máximo semanal."""
     tramos: dict[str, list[tuple[int, int]]] = defaultdict(list)
     for nivel_id in niveles:
         for f in calendario.utiles_nivel.get(nivel_id, []):
@@ -912,16 +904,15 @@ def minutos_en_horario(calendario: Calendario, profesor: Profesor, niveles: Iter
     por_dia: list[int] = []
     for lista in tramos.values():
         total, fin_actual = 0, -1
-        for inicio, fin in sorted(lista):
-            inicio = max(inicio, fin_actual)
-            if fin > inicio:
-                total += fin - inicio
+        for inicio, fin in sorted(lista, key=lambda t: (t[1], t[0])):
+            if inicio >= fin_actual:  # selección de intervalos por fin más temprano
+                total += 1
                 fin_actual = fin
-        por_dia.append(min(total, profesor.carga_max_diaria_min))
+        por_dia.append(min(total, profesor.carga_max_diaria))
     por_dia.sort(reverse=True)
     if profesor.max_dias is not None:
         por_dia = por_dia[: profesor.max_dias]
-    return min(sum(por_dia), profesor.carga_max_semanal_min)
+    return min(sum(por_dia), profesor.carga_max_semanal)
 
 
 @dataclass(frozen=True)
@@ -934,7 +925,7 @@ def resumen_disponibilidad(
     datos: DatosEscuela, calendario: Calendario, profesor: Profesor
 ) -> list[LineaResumen]:
     """Lo que deja la disponibilidad de un profesor (tal como está en el formulario, sin
-    guardar): franjas libres por nivel, minutos que caben contra su carga mínima y horas que
+    guardar): franjas libres por nivel, horas-clase que caben contra su carga mínima y horas que
     solo él puede dar contra sus franjas libres. Usa las mismas cuentas que la validación."""
     grados = por_id(datos.grados)
     grupos = por_id(datos.grupos)
@@ -959,20 +950,21 @@ def resumen_disponibilidad(
                 f"{_plural(len(utiles), 'franja', 'franjas')}.",
             )
         )
-    tope = minutos_en_horario(calendario, profesor, niveles_ids)
-    minimo = profesor.carga_min_semanal_min
+    tope = clases_en_horario(calendario, profesor, niveles_ids)
+    minimo = profesor.carga_min_semanal
     if minimo > 0:
         if tope < minimo:
             lineas.append(LineaResumen(
-                "error", f"Caben a lo más {tope} min a la semana y su carga mínima es de "
-                f"{minimo} min.",
+                "error", f"Caben a lo más {_hc(tope)} a la semana y su carga mínima es de "
+                f"{_hc(minimo)}.",
             ))  # fmt: skip
         else:
             lineas.append(LineaResumen(
-                "ok", f"Caben hasta {tope} min a la semana; su carga mínima es de {minimo} min.",
+                "ok", f"Caben hasta {_hc(tope)} a la semana; su carga mínima es de "
+                f"{_hc(minimo)}.",
             ))  # fmt: skip
     else:
-        lineas.append(LineaResumen("info", f"Caben hasta {tope} min a la semana."))
+        lineas.append(LineaResumen("info", f"Caben hasta {_hc(tope)} a la semana."))
 
     def nivel_de(clase: Clase) -> int | None:
         niveles = {

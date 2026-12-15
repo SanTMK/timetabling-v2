@@ -135,8 +135,8 @@ def escuelas(draw: st.DrawFn) -> DatosEscuela:
                 grados=grados,
                 disponible_toda_la_jornada=not parcial,
                 disponibilidad=disponibilidad,
-                max_minutos_continuos=draw(st.sampled_from([90, 120, 200])),
-                carga_max_diaria_min=draw(st.sampled_from([200, 480])),
+                max_clases_seguidas=draw(st.sampled_from([2, 3, 4])),
+                carga_max_diaria=draw(st.sampled_from([4, 10])),
                 max_dias=draw(st.sampled_from([None, None, 2])),
             )
         )

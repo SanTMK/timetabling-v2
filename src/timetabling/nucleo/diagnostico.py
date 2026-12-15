@@ -258,9 +258,9 @@ def _describir(datos: DatosEscuela, elemento: Elemento) -> tuple[str, Enlace | N
         profesor = profesores[int(ident)]
         nombre = profesor.nombre
         limites = (
-            "carga mínima, máximos y tiempo continuo"
-            if profesor.carga_min_semanal_min > 0
-            else "máximos y tiempo continuo"
+            "carga mínima, máximos y clases seguidas"
+            if profesor.carga_min_semanal > 0
+            else "máximos y clases seguidas"
         )
         textos = {
             "disponibilidad": f"la disponibilidad de {nombre}",

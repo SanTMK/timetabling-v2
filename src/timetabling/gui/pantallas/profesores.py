@@ -2,7 +2,7 @@
 
 Pantalla Profesores (§17): activo, datos generales, habilitaciones, eventos, «Puede suplir»,
 cargas y editor de disponibilidad con aviso de franjas parcialmente cubiertas y un resumen en
-vivo de lo que deja libre (franjas, minutos contra la carga mínima, horas que solo él da).
+vivo de lo que deja libre (franjas, horas-clase contra la carga mínima, horas que solo él da).
 """
 
 import html
@@ -22,7 +22,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from timetabling.dominio.modelos import EventoProfesor, Profesor
+from timetabling.dominio.modelos import (
+    TOPE_CARGA_DIARIA,
+    TOPE_CARGA_SEMANAL,
+    TOPE_CLASES_SEGUIDAS,
+    EventoProfesor,
+    Profesor,
+)
 from timetabling.gui.pantallas.base import Formulario, PantallaListaFormulario
 from timetabling.gui.widgets.campos import Columna, ListaMarcable, TablaFilas
 from timetabling.gui.widgets.disponibilidad import NOMBRES, EditorDisponibilidad
@@ -49,17 +55,23 @@ class PantallaProfesores(PantallaListaFormulario):
             "suplencia_asignaturas", "Puede suplir: asignaturas", ListaMarcable()
         )
         self.supl_grados = f.campo("suplencia_grados", "Puede suplir: grados", ListaMarcable())
-        self.carga_max = f.campo("carga_max_semanal_min", "Carga máxima semanal (min)", QSpinBox())
-        self.carga_max.setRange(0, 10080)
-        self.carga_dia = f.campo("carga_max_diaria_min", "Carga máxima diaria (min)", QSpinBox())
-        self.carga_dia.setRange(0, 1440)
-        self.carga_min = f.campo("carga_min_semanal_min", "Carga mínima semanal (min)", QSpinBox())
-        self.carga_min.setRange(0, 10080)
+        self.carga_max = f.campo(
+            "carga_max_semanal", "Carga máxima semanal (horas-clase)", QSpinBox()
+        )
+        self.carga_max.setRange(0, TOPE_CARGA_SEMANAL)
+        self.carga_dia = f.campo(
+            "carga_max_diaria", "Carga máxima diaria (horas-clase)", QSpinBox()
+        )
+        self.carga_dia.setRange(0, TOPE_CARGA_DIARIA)
+        self.carga_min = f.campo(
+            "carga_min_semanal", "Carga mínima semanal (horas-clase)", QSpinBox()
+        )
+        self.carga_min.setRange(0, TOPE_CARGA_SEMANAL)
         self.max_dias = f.campo("max_dias", "Máximo de días con clase", QSpinBox())
         self.max_dias.setRange(0, 7)
         self.max_dias.setSpecialValueText("Sin límite")
-        self.continuo = f.campo("max_minutos_continuos", "Máximo de minutos seguidos", QSpinBox())
-        self.continuo.setRange(5, 1440)
+        self.continuo = f.campo("max_clases_seguidas", "Máximo de clases seguidas", QSpinBox())
+        self.continuo.setRange(1, TOPE_CLASES_SEGUIDAS)
         self.eventos = f.campo(
             "eventos",
             "&Eventos propios",
@@ -202,9 +214,9 @@ class PantallaProfesores(PantallaListaFormulario):
                 activo=self.activo.isChecked(),
                 asignaturas=self.asignaturas.marcados(),
                 grados=self.grados.marcados(),
-                carga_max_semanal_min=self.carga_max.value(),
-                carga_max_diaria_min=self.carga_dia.value(),
-                carga_min_semanal_min=self.carga_min.value(),
+                carga_max_semanal=self.carga_max.value(),
+                carga_max_diaria=self.carga_dia.value(),
+                carga_min_semanal=self.carga_min.value(),
                 max_dias=self.max_dias.value() or None,
                 eventos=[EventoProfesor.model_validate(e) for e in self.eventos.filas()],
                 disponibilidad=self.editor.leer(),
@@ -235,11 +247,12 @@ class PantallaProfesores(PantallaListaFormulario):
         self.grados.poner(opciones_grados, p.grados if p else [])
         self.supl_asignaturas.poner(opciones_asig, p.suplencia_asignaturas if p else [])
         self.supl_grados.poner(opciones_grados, p.suplencia_grados if p else [])
-        self.carga_max.setValue(p.carga_max_semanal_min if p else 2400)
-        self.carga_dia.setValue(p.carga_max_diaria_min if p else 480)
-        self.carga_min.setValue(p.carga_min_semanal_min if p else 0)
+        nuevo = Profesor(nombre="x")
+        self.carga_max.setValue(p.carga_max_semanal if p else nuevo.carga_max_semanal)
+        self.carga_dia.setValue(p.carga_max_diaria if p else nuevo.carga_max_diaria)
+        self.carga_min.setValue(p.carga_min_semanal if p else nuevo.carga_min_semanal)
         self.max_dias.setValue(p.max_dias or 0 if p else 0)
-        self.continuo.setValue(p.max_minutos_continuos if p else 200)
+        self.continuo.setValue(p.max_clases_seguidas if p else nuevo.max_clases_seguidas)
         self.eventos.poner([e.model_dump() for e in p.eventos] if p else [])
         self.toda_jornada.setChecked(p.disponible_toda_la_jornada if p else True)
         self._configurar_editor()
@@ -257,11 +270,11 @@ class PantallaProfesores(PantallaListaFormulario):
                 "grados": self.grados.marcados(),
                 "suplencia_asignaturas": self.supl_asignaturas.marcados(),
                 "suplencia_grados": self.supl_grados.marcados(),
-                "carga_max_semanal_min": self.carga_max.value(),
-                "carga_max_diaria_min": self.carga_dia.value(),
-                "carga_min_semanal_min": self.carga_min.value(),
+                "carga_max_semanal": self.carga_max.value(),
+                "carga_max_diaria": self.carga_dia.value(),
+                "carga_min_semanal": self.carga_min.value(),
                 "max_dias": self.max_dias.value() or None,
-                "max_minutos_continuos": self.continuo.value(),
+                "max_clases_seguidas": self.continuo.value(),
                 "eventos": [EventoProfesor.model_validate(e) for e in self.eventos.filas()],
                 "disponible_toda_la_jornada": self.toda_jornada.isChecked(),
                 "disponibilidad": self.editor.leer(),

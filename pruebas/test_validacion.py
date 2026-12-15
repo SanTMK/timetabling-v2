@@ -197,11 +197,11 @@ def test_horas_con_division_simultanea_cuentan_una_vez() -> None:
 def test_capacidad_docente() -> None:
     datos = _datos()
     for nombre in ("Irene Castro", "Luis Navarro"):
-        _profesor(datos, nombre).carga_max_semanal_min = 100
+        _profesor(datos, nombre).carga_max_semanal = 2
     problema = _uno(
         _errores(datos),
-        "Ed. Física en Primaria requiere 500 min de clase a la semana y los profesores "
-        "habilitados solo pueden cubrir 200 min",
+        "Ed. Física en Primaria requiere 10 horas-clase a la semana y los profesores "
+        "habilitados solo pueden cubrir 4 horas-clase",
     )
     assert problema.entidad == "asignatura"
 
@@ -209,12 +209,12 @@ def test_capacidad_docente() -> None:
 def test_profesor_carga_fija_excesiva() -> None:
     datos = _datos()
     ana = _profesor(datos, "Ana López")
-    ana.carga_max_semanal_min = 200
+    ana.carga_max_semanal = 4
     _clase(datos, "Español", "1°A").profesores = [ana.id or 0]
     _uno(
         _errores(datos),
-        "Ana López tiene 300 min de clases con profesor fijo y su carga máxima semanal es de "
-        "200 min",
+        "Ana López tiene 6 horas-clase con profesor fijo y su carga máxima semanal es de "
+        "4 horas-clase",
     )
 
 
@@ -234,27 +234,27 @@ def test_profesor_horas_fijas_contra_su_disponibilidad() -> None:
 
 def test_carga_minima_imposible() -> None:
     datos = _datos()
-    _profesor(datos, "Irene Castro").carga_min_semanal_min = 600
+    _profesor(datos, "Irene Castro").carga_min_semanal = 12
     _uno(
         _errores(datos),
-        "Irene Castro debe tener al menos 600 min de clase, pero las clases que puede impartir "
-        "suman 500 min",
+        "Irene Castro debe tener al menos 12 horas-clase, pero las clases que puede impartir "
+        "suman 10 horas-clase",
     )
 
 
 def test_carga_minima_no_cabe_en_su_horario() -> None:
-    """Ana solo puede los lunes: 7 franjas de 50 min no alcanzan sus 400 min mínimos."""
+    """Ana solo puede los lunes: 7 franjas no alcanzan sus 8 horas-clase mínimas."""
     datos = _datos()
     ana = _profesor(datos, "Ana López")
     ana.disponible_toda_la_jornada = False
     ana.disponibilidad = [
         Disponibilidad(dia="L", inicio=a_minutos("07:30"), fin=a_minutos("14:00"))
     ]
-    ana.carga_min_semanal_min = 400
+    ana.carga_min_semanal = 8
     problema = _uno(
         _errores(datos),
-        "Ana López debe tener al menos 400 min de clase, pero en las franjas en que puede dar "
-        "clase solo caben 350 min a la semana",
+        "Ana López debe tener al menos 8 horas-clase, pero en las franjas en que puede dar "
+        "clase solo caben 7 horas-clase a la semana",
     )
     assert problema.entidad == "profesor" and problema.id == ana.id
 
@@ -262,23 +262,23 @@ def test_carga_minima_no_cabe_en_su_horario() -> None:
 def test_carga_minima_acotada_por_maximo_diario_y_dias() -> None:
     datos = _datos()
     ana = _profesor(datos, "Ana López")
-    ana.carga_max_diaria_min = 100
+    ana.carga_max_diaria = 2
     ana.max_dias = 3
-    ana.carga_min_semanal_min = 400
-    _uno(_errores(datos), "Ana López debe tener al menos 400 min de clase, pero en las franjas "
-         "en que puede dar clase solo caben 300 min")  # fmt: skip
+    ana.carga_min_semanal = 8
+    _uno(_errores(datos), "Ana López debe tener al menos 8 horas-clase, pero en las franjas "
+         "en que puede dar clase solo caben 6 horas-clase")  # fmt: skip
 
 
 def test_cargas_minimas_conjuntas() -> None:
-    """Ana y Bruno piden 1000 min cada uno, pero solo hay 1500 min de Español (Karla no tiene
+    """Ana y Bruno piden 20 horas-clase cada uno, pero solo hay 30 de Español (Karla no tiene
     mínimo): cada mínima por separado es posible, juntas no."""
     datos = _datos()
-    _profesor(datos, "Ana López").carga_min_semanal_min = 1000
-    _profesor(datos, "Bruno Díaz").carga_min_semanal_min = 1000
+    _profesor(datos, "Ana López").carga_min_semanal = 20
+    _profesor(datos, "Bruno Díaz").carga_min_semanal = 20
     problema = _uno(
         _errores(datos),
-        "Las cargas mínimas de Ana López y Bruno Díaz piden 2000 min de clases sin profesor "
-        "fijo, pero las clases que pueden impartir suman 1500 min",
+        "Las cargas mínimas de Ana López y Bruno Díaz piden 40 horas-clase sin profesor "
+        "fijo, pero las clases que pueden impartir suman 30 horas-clase",
     )
     assert problema.entidad == "profesor"
     assert len(_errores(datos)) == 1
@@ -286,8 +286,8 @@ def test_cargas_minimas_conjuntas() -> None:
 
 def test_cargas_minimas_conjuntas_posibles() -> None:
     datos = _datos()
-    _profesor(datos, "Ana López").carga_min_semanal_min = 750
-    _profesor(datos, "Bruno Díaz").carga_min_semanal_min = 750
+    _profesor(datos, "Ana López").carga_min_semanal = 15
+    _profesor(datos, "Bruno Díaz").carga_min_semanal = 15
     assert _errores(datos) == []
 
 
@@ -313,8 +313,8 @@ def test_unico_habilitado_sobre_carga_maxima() -> None:
     datos = _datos()
     luis = _profesor(datos, "Luis Navarro")
     luis.asignaturas = [a for a in luis.asignaturas if a != _asignatura(datos, "Ed. Física").id]
-    _profesor(datos, "Irene Castro").carga_max_semanal_min = 300
-    _uno(_errores(datos), "Irene Castro debe impartir 500 min de clase (nadie más está "
+    _profesor(datos, "Irene Castro").carga_max_semanal = 6
+    _uno(_errores(datos), "Irene Castro debe impartir 10 horas-clase (nadie más está "
          "habilitado para")  # fmt: skip
 
 

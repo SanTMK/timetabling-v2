@@ -445,6 +445,12 @@ class EventoProfesor(Valor):
         return self
 
 
+# Topes de las cargas del profesor en horas-clase (los mismos de la interfaz).
+TOPE_CARGA_SEMANAL = 500
+TOPE_CARGA_DIARIA = 60
+TOPE_CLASES_SEGUIDAS = 60
+
+
 class Profesor(Modelo):
     id: int | None = None
     nombre: str
@@ -456,11 +462,12 @@ class Profesor(Modelo):
     eventos: list[EventoProfesor] = Field(default_factory=list)
     suplencia_asignaturas: list[int] = Field(default_factory=list)
     suplencia_grados: list[int] = Field(default_factory=list)
-    carga_max_semanal_min: int = Field(default=2400, ge=0)
-    carga_max_diaria_min: int = Field(default=480, ge=0)
-    carga_min_semanal_min: int = Field(default=0, ge=0)
+    # Cargas en horas-clase: cada franja ocupada cuenta 1, dure lo que dure.
+    carga_max_semanal: int = Field(default=50, ge=0, le=TOPE_CARGA_SEMANAL)
+    carga_max_diaria: int = Field(default=10, ge=0, le=TOPE_CARGA_DIARIA)
+    carga_min_semanal: int = Field(default=0, ge=0, le=TOPE_CARGA_SEMANAL)
     max_dias: int | None = Field(default=None, ge=1, le=7)
-    max_minutos_continuos: int = Field(default=200, ge=5)
+    max_clases_seguidas: int = Field(default=5, ge=1, le=TOPE_CLASES_SEGUIDAS)
 
     @field_validator("nombre")
     @classmethod
@@ -474,7 +481,7 @@ class Profesor(Modelo):
 
     @model_validator(mode="after")
     def _cargas(self) -> Self:
-        if self.carga_min_semanal_min > self.carga_max_semanal_min:
+        if self.carga_min_semanal > self.carga_max_semanal:
             raise ValueError(f"La carga mínima de «{self.nombre}» supera su carga máxima semanal.")
         return self
 

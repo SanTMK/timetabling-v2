@@ -165,12 +165,12 @@ def test_b1_cruza_niveles() -> None:
 
 
 def test_d8_cruza_niveles() -> None:
-    """Máximo 100 min seguidos con descanso de 10: tras 8:00–9:40 en Primaria, una clase de
+    """Máximo 2 clases seguidas con descanso de 10: tras 8:00–9:40 en Primaria, una clase de
     Secundaria a las 9:45 es imposible; a las 9:50, posible."""
     for inicio, factible in ((585, False), (590, True)):
         datos = _dos_niveles(inicio_secundaria=inicio)
         datos.niveles[0].recesos = []
-        datos.profesores[ANA - 1].max_minutos_continuos = 100
+        datos.profesores[ANA - 1].max_clases_seguidas = 2
         _fija(datos, MATE_A, "L", 0)
         _fija(datos, MATE_A, "L", 1)
         resultado = resolver(datos, OpcionesResolucion(tiempo_limite_s=10, hilos=2))

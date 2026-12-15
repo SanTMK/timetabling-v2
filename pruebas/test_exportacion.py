@@ -143,8 +143,9 @@ def test_carga_docente_y_leyenda(libro: openpyxl.Workbook) -> None:
     carga = libro["CargaDocente"]
     filas = {carga.cell(i, 1).value: [carga.cell(i, j).value for j in range(2, 8)]
              for i in range(2, carga.max_row + 1)}  # fmt: skip
-    assert filas["Ana"][:3] == [145, 0, 2400]
-    assert filas["Ana"][4] == 1  # días con clase
+    assert filas["Ana"][:3] == [3, 0, 50]  # horas-clase, mínimo y máximo
+    assert filas["Ana"][4] == 145  # minutos asignados
+    assert filas["Ana"][5] == 1  # días con clase
     leyenda = libro["Leyenda"]
     assert {leyenda.cell(i, 1).value for i in range(2, 5)} == {
         "Matemáticas",

@@ -94,7 +94,7 @@ def test_d1_horas_de_mas() -> None:
 
 def test_parcial_no_revisa_carga_minima_ni_huecos() -> None:
     def cambio(d: DatosEscuela, h: list[Colocacion]) -> None:
-        d.profesores[0].carga_min_semanal_min = 1000
+        d.profesores[0].carga_min_semanal = 40
         h.pop(0)
 
     assert _codigos(_verificar(cambio)) == {"D1", "D7"}
@@ -241,10 +241,10 @@ def test_d6_profesores_fijos_y_uno_solo() -> None:
 @pytest.mark.parametrize(
     ("campo", "valor", "texto"),
     [
-        ("carga_max_semanal_min", 120, "carga máxima semanal (120 min)"),
-        ("carga_max_diaria_min", 60, "carga máxima diaria (60 min)"),
+        ("carga_max_semanal", 2, "carga máxima semanal (2 horas-clase)"),
+        ("carga_max_diaria", 1, "carga máxima diaria (1 hora-clase)"),
         ("max_dias", 1, "ya da clase 1 días (máximo 1)"),
-        ("carga_min_semanal_min", 300, "su carga mínima es de 300 min"),
+        ("carga_min_semanal", 20, "su carga mínima es de 20."),
     ],
 )
 def test_d7_cargas(campo: str, valor: int, texto: str) -> None:
@@ -256,21 +256,22 @@ def test_d7_cargas(campo: str, valor: int, texto: str) -> None:
     assert texto in _mensajes(resultado)
 
 
-def test_d8_tiempo_continuo() -> None:
+def test_d8_clases_seguidas() -> None:
     def cambio(d: DatosEscuela, h: list[Colocacion]) -> None:
-        d.profesores[ANA - 1].max_minutos_continuos = 60
+        d.profesores[ANA - 1].max_clases_seguidas = 1
 
     resultado = _verificar(cambio)
     assert _codigos(resultado) == {"D8"}
-    assert "Ana pasaría de 60 min seguidos sin un descanso de 10 min" in _mensajes(resultado)
+    assert "Ana pasaría de 1 clase seguida sin un descanso de 10 min" in _mensajes(resultado)
 
 
 def test_d8_el_receso_cuenta_como_descanso() -> None:
-    """Ana da 8:50–9:40 y 10:00–10:50 con máximo 50 y descanso 20: el receso basta."""
+    """Ana da 8:50–9:40 y 10:00–10:50 con máximo 1 clase seguida y descanso 20: el receso
+    basta."""
 
     def cambio(d: DatosEscuela, h: list[Colocacion]) -> None:
         d.configuracion.descanso_minimo_min = 20
-        d.profesores[ANA - 1].max_minutos_continuos = 50
+        d.profesores[ANA - 1].max_clases_seguidas = 1
         _reemplazar(h, Colocacion(MATE_A, f("L", 0), (ANA,)),
                     Colocacion(MATE_A, f("L", 2), (ANA,)))  # fmt: skip
         _reemplazar(h, Colocacion(FISICA_A, f("L", 2), (CARO,)),

@@ -610,5 +610,30 @@ Formato: fecha · contexto · decisión · alternativa descartada.
   los recesos, cuentan como un tramo); el modo libre de 5 min queda como opción.
 - El modelo de datos no cambia: se siguen guardando rangos en minutos con
   `disponible_toda_la_jornada`.
-- El resumen en vivo usa las mismas cuentas que la validación (`minutos_en_horario`, horas
+- El resumen en vivo usa las mismas cuentas que la validación (`clases_en_horario`, horas
   fijas o con un solo profesor habilitado), con los datos del formulario sin guardar.
+
+### 2026-12-08 · Cargas del profesor en horas-clase (esquema v2)
+- **Decisión:** la carga mínima y máxima semanal, la máxima diaria y el máximo continuo del
+  profesor se expresan en horas-clase: cada franja ocupada cuenta 1, dure 35, 40 o 45 min. En
+  minutos, una carga mínima que solo se cumplía si todas las clases caían en franjas largas
+  hacía infactible el horario sin que la validación lo viera (franjas cortas de Primaria y la
+  hora cívica).
+- **D8:** `max_minutos_continuos` pasa a `max_clases_seguidas`. Dos clases van seguidas si el
+  hueco entre ellas es menor que el descanso mínimo (con 0, solo si van pegadas); traslapadas no
+  se encadenan. El modelo usa una variable `racha[p,s]` por franja, cota inferior de la racha que
+  termina en ella (`racha[g] ≥ racha[f] + 1` si ambas están ocupadas y van seguidas), acotada
+  por el máximo con una restricción aparte (para que el diagnóstico pueda relajarla); se omite
+  el día si ninguna cadena posible lo excede. Como `o[p,s]` es entera, la activación usa un
+  literal `da[p,s]` con `o = 0` si `da = 0`. Sustituye a «D8 exacto en
+  minutos»: el máximo continuo ya no entra al mcd de Δ.
+- **Validación:** `clases_en_horario` cuenta por día el mayor número de franjas válidas que no
+  se traslapan (selección por fin más temprano), acotado por los máximos diario, de días y
+  semanal.
+- **Migración v1 → v2:** se divide entre la duración del nivel donde el profesor da (o puede
+  dar) más horas; si no hay clases, el de sus grados; si tampoco, la más común de los niveles.
+  En empate, la más corta. La mínima se redondea hacia abajo y los máximos hacia arriba, para no
+  volver ningún límite más estricto. La importación de v6 usa la duración más corta de sus
+  niveles y toma `max_consecutivas` tal cual.
+- Carga docente (Resultados y hoja `CargaDocente`) muestra horas-clase contra los límites y
+  conserva los minutos asignados en otra columna.

@@ -13,6 +13,7 @@ from timetabling.dominio.modelos import DatosEscuela, Solucion, por_id
 @dataclass(frozen=True)
 class CargaProfesor:
     nombre: str
+    horas: int  # horas-clase: franjas ocupadas, duren lo que duren
     minutos: int
     minimo: int
     maximo: int
@@ -21,12 +22,13 @@ class CargaProfesor:
 
     @property
     def porcentaje(self) -> float:
-        return 100.0 * self.minutos / self.maximo if self.maximo else 0.0
+        return 100.0 * self.horas / self.maximo if self.maximo else 0.0
 
 
 def carga_docente(solucion: Solucion, datos: DatosEscuela) -> list[CargaProfesor]:
-    """Minutos asignados, límites, días con clase y minutos de hueco por profesor. Los huecos no
-    cuentan los recesos de los niveles en que da clase ese día."""
+    """Horas-clase y minutos asignados, límites (en horas-clase), días con clase y minutos de
+    hueco por profesor. Los huecos no cuentan los recesos de los niveles en que da clase ese
+    día."""
     profesores = por_id(datos.profesores)
     niveles = por_id(datos.niveles)
     intervalos: dict[str, dict[str, set[tuple[int, int, int | None]]]] = defaultdict(
@@ -43,10 +45,12 @@ def carga_docente(solucion: Solucion, datos: DatosEscuela) -> list[CargaProfesor
     resultado = []
     for nombre in nombres:
         minutos = 0
+        horas = 0
         hueco = 0
         for del_dia in intervalos[nombre].values():
             ordenados = sorted(del_dia)
             minutos += sum(fin - inicio for inicio, fin, _ in ordenados)
+            horas += len(ordenados)
             ocupados = set()
             for inicio, fin, _ in ordenados:
                 ocupados.update(range(inicio, fin))
@@ -61,9 +65,10 @@ def carga_docente(solucion: Solucion, datos: DatosEscuela) -> list[CargaProfesor
         resultado.append(
             CargaProfesor(
                 nombre=nombre,
+                horas=horas,
                 minutos=minutos,
-                minimo=profesor.carga_min_semanal_min if profesor else 0,
-                maximo=profesor.carga_max_semanal_min if profesor else 0,
+                minimo=profesor.carga_min_semanal if profesor else 0,
+                maximo=profesor.carga_max_semanal if profesor else 0,
                 dias=len(intervalos[nombre]),
                 minutos_hueco=hueco,
             )

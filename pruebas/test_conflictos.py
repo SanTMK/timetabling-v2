@@ -36,7 +36,7 @@ from timetabling.dominio.modelos import (
     RangoFranjas,
 )
 from timetabling.ejemplo import ejemplo_mediano
-from timetabling.nucleo.conflictos import Conflictos, Motivo, excede_continuo, motivos
+from timetabling.nucleo.conflictos import Conflictos, Motivo, excede_seguidas, motivos, racha_maxima
 from timetabling.nucleo.resolver import OpcionesResolucion, resolver
 
 
@@ -136,30 +136,36 @@ def test_d6_ya_la_imparte_otro() -> None:
 def test_d7_cargas() -> None:
     datos = escuela_minima()
     caro = datos.profesores[CARO - 1]
-    caro.carga_max_semanal_min = 60
+    caro.carga_max_semanal = 1
     caro.max_dias = 1
     colocadas = [Colocacion(FISICA_A, f("L", 2), (CARO,))]
     duros = [m.texto for m in _motivos(datos, colocadas, FISICA_B, f("M", 2)) if m.es_dura]
-    assert "Caro pasaría de su carga máxima semanal (60 min)." in duros
+    assert "Caro pasaría de su carga máxima semanal (1 hora-clase)." in duros
     assert "Caro ya da clase 1 días (máximo 1)." in duros
-    caro.carga_max_semanal_min = 2400
-    caro.carga_max_diaria_min = 90
+    caro.carga_max_semanal = 50
+    caro.carga_max_diaria = 1
     caro.max_dias = None
     duros = [m.texto for m in _motivos(datos, colocadas, INGLES_A, f("L", 3), CARO) if m.es_dura]
-    assert duros == ["Caro pasaría de su carga máxima diaria (90 min)."]
+    assert duros == ["Caro pasaría de su carga máxima diaria (1 hora-clase)."]
 
 
-def test_d8_tiempo_continuo() -> None:
+def test_d8_clases_seguidas() -> None:
     datos = escuela_minima()
-    datos.profesores[ANA - 1].max_minutos_continuos = 90
+    datos.profesores[ANA - 1].max_clases_seguidas = 1
     colocadas = [Colocacion(MATE_A, f("L", 0), (ANA,))]
     assert _duros(_motivos(datos, colocadas, MATE_A, f("L", 1)))["D8"] == (
-        "Ana pasaría de 90 min seguidos sin un descanso de 10 min."
+        "Ana pasaría de 1 clase seguida sin un descanso de 10 min."
     )
-    assert excede_continuo([(0, 50), (50, 100)], 90, 10)
-    assert not excede_continuo([(0, 50), (60, 110)], 90, 10)
-    # La ventana que termina al final de un intervalo también cuenta.
-    assert excede_continuo([(0, 40), (45, 100), (130, 150)], 90, 50)
+    assert excede_seguidas([(0, 50), (50, 100)], 1, 10)
+    # Un hueco de 10 min (el descanso) corta la racha; uno de 5 no.
+    assert not excede_seguidas([(0, 50), (60, 110)], 1, 10)
+    assert excede_seguidas([(0, 50), (55, 110)], 1, 10)
+    # Sin descanso mínimo, solo las pegadas van seguidas.
+    assert racha_maxima([(0, 40), (40, 80), (81, 120)], 0) == 2
+    # La racha cruza niveles: se encadenan intervalos de distinta duración.
+    assert racha_maxima([(0, 40), (45, 90), (90, 130), (200, 240)], 10) == 3
+    # Intervalos traslapados no se encadenan.
+    assert racha_maxima([(0, 50), (20, 60)], 10) == 1
 
 
 def test_d9_espacio_ocupado() -> None:

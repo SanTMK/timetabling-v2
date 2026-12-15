@@ -544,15 +544,13 @@ class PantallaEditor(Pantalla):
         datos = self.sesion.datos
         if self.vista_actual == "profesor" and self.combo_profesor.currentData() is not None:
             profesor = por_id(datos.profesores)[self.combo_profesor.currentData()]
-            minutos = sum(
-                self.sesion.calendario.franjas[c.franja_id].duracion
-                for c in self.edicion.borrador.colocaciones
-                if profesor.id in c.profesores
+            horas = sum(
+                1 for c in self.edicion.borrador.colocaciones if profesor.id in c.profesores
             )
-            maximo = max(1, profesor.carga_max_semanal_min)
-            self.etiqueta_carga.setText(f"Carga de {profesor.nombre}: {minutos}/{maximo} min")
+            maximo = max(1, profesor.carga_max_semanal)
+            self.etiqueta_carga.setText(f"Carga de {profesor.nombre}: {horas}/{maximo} horas-clase")
             self.barra_carga.setRange(0, maximo)
-            self.barra_carga.setValue(min(minutos, maximo))
+            self.barra_carga.setValue(min(horas, maximo))
         elif self.combo_grupo.currentData() is not None:
             grupo = self.combo_grupo.currentData()
             clases = [c for c in datos.clases if grupo in grupos_de_clase(c)]

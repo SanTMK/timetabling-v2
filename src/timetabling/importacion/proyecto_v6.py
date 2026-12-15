@@ -19,6 +19,9 @@ from timetabling.dominio.modelos import (
     CRITERIOS,
     MULTIPLICADORES,
     PERFILES,
+    TOPE_CARGA_DIARIA,
+    TOPE_CARGA_SEMANAL,
+    TOPE_CLASES_SEGUIDAS,
     Asignatura,
     Clase,
     Configuracion,
@@ -259,8 +262,10 @@ def _convertir(lector: _Lector) -> ImportacionV6:  # noqa: C901
         )
     sin_disponibilidad = []
     for p in lector.filas("profesores", "id"):
-        duracion = max((niveles[grados[g].nivel_id].duracion_min for g in grados_p[p["id"]]
-                        if g in grados), default=50)  # fmt: skip
+        # Las cargas de v6 vienen en minutos: se pasan a horas-clase con la duración más
+        # corta de sus niveles, redondeando hacia arriba (ningún máximo queda más estricto).
+        duracion = min((niveles[grados[g].nivel_id].duracion_min for g in grados_p[p["id"]]
+                        if g in grados), default=45)  # fmt: skip
         propios = []
         for e in eventos_p[p["id"]]:
             if e in eventos_v6:
@@ -277,9 +282,11 @@ def _convertir(lector: _Lector) -> ImportacionV6:  # noqa: C901
             asignaturas=asignaturas_p[p["id"]], grados=grados_p[p["id"]],
             disponibilidad=rangos, disponible_toda_la_jornada=not rangos, eventos=propios,
             suplencia_asignaturas=sup_asig[p["id"]], suplencia_grados=sup_grado[p["id"]],
-            carga_max_semanal_min=p["carga_max_semanal_min"],
-            carga_max_diaria_min=p["carga_max_diaria_min"],
-            max_minutos_continuos=max(5, p["max_consecutivas"] * duracion),
+            carga_max_semanal=min(TOPE_CARGA_SEMANAL,
+                                  math.ceil(p["carga_max_semanal_min"] / duracion)),
+            carga_max_diaria=min(TOPE_CARGA_DIARIA,
+                                 math.ceil(p["carga_max_diaria_min"] / duracion)),
+            max_clases_seguidas=min(TOPE_CLASES_SEGUIDAS, max(1, p["max_consecutivas"])),
         ))  # fmt: skip
     imp.append(f"Profesores: {len(datos.profesores)}")
     if sin_disponibilidad:

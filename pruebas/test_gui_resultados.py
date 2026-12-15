@@ -111,8 +111,8 @@ def test_infactible_muestra_el_diagnostico_con_enlaces(
     with Repositorio.abrir(ruta, respaldo_diario=False) as repo:
         for profesor in repo.cargar_datos().profesores:
             if profesor.nombre in ("Irene Castro", "Luis Navarro"):
-                repo.guardar(profesor.model_copy(update={"max_dias": 2,
-                                                         "carga_max_diaria_min": 50}))  # fmt: skip
+                repo.guardar(profesor.model_copy(update={"max_dias": 1,
+                                                         "max_clases_seguidas": 2}))  # fmt: skip
     ventana.abrir_proyecto(ruta)
     _tiempo_limite(ventana, qtbot, 20)
     resultado = _generar(ventana, qtbot)

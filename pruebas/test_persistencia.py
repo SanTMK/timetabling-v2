@@ -16,6 +16,8 @@ from typer.testing import CliRunner
 
 from timetabling.cli import app
 from timetabling.dominio.modelos import (
+    TOPE_CARGA_SEMANAL,
+    TOPE_CLASES_SEGUIDAS,
     AliasImportacion,
     Asignacion,
     AsignacionFija,
@@ -225,11 +227,11 @@ def test_ida_y_vuelta_todos_los_campos(repo: Repositorio) -> None:
             eventos=[EventoProfesor(nombre="Junta", dia="J", inicio=780, fin=840)],
             suplencia_asignaturas=[asignatura2.id or 0],
             suplencia_grados=[grado.id or 0],
-            carga_max_semanal_min=1200,
-            carga_max_diaria_min=300,
-            carga_min_semanal_min=100,
+            carga_max_semanal=24,
+            carga_max_diaria=6,
+            carga_min_semanal=2,
             max_dias=4,
-            max_minutos_continuos=150,
+            max_clases_seguidas=3,
         )
     )
     grupo = datos.grupos[0].model_copy(update={"titular_id": profesor.id, "estudiantes": 31})
@@ -666,20 +668,69 @@ def test_migracion_se_aplica_con_respaldo(tmp_path: Path, monkeypatch: pytest.Mo
     ruta = tmp_path / "e.horario"
     _proyecto(ruta).cerrar()
 
-    def a_v2(con: sqlite3.Connection) -> None:
+    def a_v3(con: sqlite3.Connection) -> None:
         con.execute("CREATE TABLE nueva (x INTEGER)")
 
-    monkeypatch.setattr(migraciones, "VERSION_ESQUEMA", 2)
-    monkeypatch.setitem(migraciones.MIGRACIONES, 2, a_v2)
+    monkeypatch.setattr(migraciones, "VERSION_ESQUEMA", 3)
+    monkeypatch.setitem(migraciones.MIGRACIONES, 3, a_v3)
     with Repositorio.abrir(ruta, respaldo_diario=False) as repo:
         assert "nueva" in migraciones.tablas(repo.conexion)
-        assert migraciones.leer_version(repo.conexion) == 2
+        assert migraciones.leer_version(repo.conexion) == 3
         assert len(repo.listar_respaldos()) == 1
 
 
-def test_esquema_actual_tiene_version_1() -> None:
-    assert migraciones.VERSION_ESQUEMA == 1
-    assert migraciones.MIGRACIONES == {}
+def test_esquema_actual_tiene_version_2() -> None:
+    assert migraciones.VERSION_ESQUEMA == 2
+    assert set(migraciones.MIGRACIONES) == {2}
+
+
+def _a_version_1(ruta: Path) -> None:
+    """Deja el proyecto como lo guardaba la versión 1: cargas en minutos. Luis Navarro solo
+    atiende un grado de un nivel de 40 min (sin grupos) y Ana López da clase en Primaria."""
+    con = sqlite3.connect(ruta)
+    for columna in ("carga_max_semanal_min", "carga_max_diaria_min", "carga_min_semanal_min",
+                    "max_minutos_continuos"):  # fmt: skip
+        con.execute(f"ALTER TABLE profesores ADD COLUMN {columna} INTEGER NOT NULL DEFAULT 0")
+    con.execute(
+        "UPDATE profesores SET carga_max_semanal_min = 1530, carga_max_diaria_min = 315, "
+        "carga_min_semanal_min = 300, max_minutos_continuos = 90"
+    )
+    for columna in ("carga_max_semanal", "carga_max_diaria", "carga_min_semanal",
+                    "max_clases_seguidas"):  # fmt: skip
+        con.execute(f"ALTER TABLE profesores DROP COLUMN {columna}")
+    con.execute(
+        "INSERT INTO niveles (id, nombre, duracion_min, inicio_jornada, fin_jornada, dias, "
+        "huecos_alumnos, preferir_titular) VALUES (9, 'Prepa', 40, 480, 720, 'LMXJV', "
+        "'prohibidos', 0)"
+    )
+    con.execute("INSERT INTO grados (id, nivel_id, nombre) VALUES (99, 9, 'Prepa')")
+    luis = con.execute("SELECT id FROM profesores WHERE nombre = 'Luis Navarro'").fetchone()[0]
+    con.execute("DELETE FROM profesor_grados WHERE profesor_id = ?", (luis,))
+    con.execute(
+        "INSERT INTO profesor_grados (profesor_id, grado_id, tipo, orden) "
+        "VALUES (?, 99, 'imparte', 0)",
+        (luis,),
+    )
+    con.execute("UPDATE metadatos SET valor = '1' WHERE clave = 'version_esquema'")
+    con.commit()
+    con.close()
+
+
+def test_migracion_a_horas_clase(tmp_path: Path) -> None:
+    """Minutos ÷ duración de su nivel: la mínima hacia abajo, los máximos hacia arriba."""
+    ruta = tmp_path / "v1.horario"
+    _proyecto(ruta).cerrar()
+    _a_version_1(ruta)
+    with Repositorio.abrir(ruta, respaldo_diario=False) as repo:
+        assert migraciones.leer_version(repo.conexion) == 2
+        profesores = {p.nombre: p for p in repo.cargar_datos().profesores}
+    ana, luis = profesores["Ana López"], profesores["Luis Navarro"]
+    # Primaria (50 min): 1530/50 → 31, 315/50 → 7, 300/50 → 6, 90/50 → 2.
+    assert (ana.carga_max_semanal, ana.carga_max_diaria, ana.carga_min_semanal,
+            ana.max_clases_seguidas) == (31, 7, 6, 2)  # fmt: skip
+    # Prepa (40 min): 1530/40 → 39, 315/40 → 8, 300/40 → 7, 90/40 → 3.
+    assert (luis.carga_max_semanal, luis.carga_max_diaria, luis.carga_min_semanal,
+            luis.max_clases_seguidas) == (39, 8, 7, 3)  # fmt: skip
 
 
 # ---------------------------------------------------------------------------
@@ -734,3 +785,22 @@ def test_mas_dias_respaldo_no_cuenta_como_hoy(tmp_path: Path) -> None:
     assert not respaldos.hay_respaldo_del_dia(ruta, date.today())
     Repositorio.abrir(ruta).cerrar()
     assert respaldos.hay_respaldo_del_dia(ruta, date.today())
+
+
+def test_migracion_sin_descanso_y_con_topes(tmp_path: Path) -> None:
+    """Con descanso mínimo 0 el máximo continuo en minutos no limitaba nada: se migra al tope de
+    clases seguidas. Valores enormes se acotan a los topes de la interfaz."""
+    ruta = tmp_path / "v1.horario"
+    _proyecto(ruta).cerrar()
+    _a_version_1(ruta)
+    con = sqlite3.connect(ruta)
+    datos = json.loads(con.execute("SELECT datos FROM configuracion").fetchone()[0])
+    datos["descanso_minimo_min"] = 0
+    con.execute("UPDATE configuracion SET datos = ?", (json.dumps(datos),))
+    con.execute("UPDATE profesores SET carga_max_semanal_min = 100000")
+    con.commit()
+    con.close()
+    with Repositorio.abrir(ruta, respaldo_diario=False) as repo:
+        ana = next(p for p in repo.cargar_datos().profesores if p.nombre == "Ana López")
+    assert ana.max_clases_seguidas == TOPE_CLASES_SEGUIDAS
+    assert ana.carga_max_semanal == TOPE_CARGA_SEMANAL

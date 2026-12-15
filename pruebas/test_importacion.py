@@ -381,7 +381,7 @@ def test_lee_el_proyecto_v6() -> None:
     assert not profesores["Bruno Díaz"].disponible_toda_la_jornada
     assert [e.nombre for e in profesores["Bruno Díaz"].eventos] == ["Hora cívica (Primaria)"]
     assert profesores["Fabián León"].suplencia_grados == [2]
-    assert profesores["Carla Ruiz"].max_minutos_continuos == 3 * 45
+    assert profesores["Carla Ruiz"].max_clases_seguidas == 3
     assert len(datos.clases) == 18 and all(c.profesores for c in datos.clases)
     assert datos.grupos[3].titular_id == profesores["Elena Mora"].id
     assert any("Ana Pérez" in n for n in lectura.no_importado)

@@ -138,19 +138,20 @@ def _carga(libro: _Libro, solucion: Solucion, datos: DatosEscuela) -> None:
     encabezado = libro.formato(bold=True, align="center", bg_color="#EEEEEE")
     normal = libro.formato()
     porcentaje = libro.formato(num_format="0.0")
-    titulos = ["Profesor", "Minutos asignados", "Mínimo", "Máximo", "% del máximo",
-               "Días con clase", "Minutos de hueco"]  # fmt: skip
+    titulos = ["Profesor", "Horas-clase", "Mínimo", "Máximo", "% del máximo",
+               "Minutos asignados", "Días con clase", "Minutos de hueco"]  # fmt: skip
     for j, titulo in enumerate(titulos):
         hoja.write(0, j, titulo, encabezado)
     for i, c in enumerate(carga_docente(solucion, datos), start=1):
-        valores = [c.nombre, c.minutos, c.minimo, c.maximo]
+        valores = [c.nombre, c.horas, c.minimo, c.maximo]
         for j, valor in enumerate(valores):
             hoja.write(i, j, valor, normal)
         hoja.write(i, 4, round(c.porcentaje, 1), porcentaje)
-        hoja.write(i, 5, c.dias, normal)
-        hoja.write(i, 6, c.minutos_hueco, normal)
+        hoja.write(i, 5, c.minutos, normal)
+        hoja.write(i, 6, c.dias, normal)
+        hoja.write(i, 7, c.minutos_hueco, normal)
     hoja.set_column(0, 0, 26)
-    hoja.set_column(1, 6, 14)
+    hoja.set_column(1, 7, 14)
 
 
 def _cambios(libro: _Libro, cambios: Sequence[FilaCambio]) -> None:

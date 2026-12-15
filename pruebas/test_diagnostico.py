@@ -21,7 +21,7 @@ from timetabling.servicios.generacion import generar
 
 def _ana_sobrecargada() -> DatosEscuela:
     """Ana imparte las 4 h de Matemáticas (1°A y 1°B), solo puede de 8:00 a 9:40 y a lo más
-    50 min al día: en dos días caben 2 h."""
+    una hora-clase al día: en dos días caben 2 h."""
     datos = escuela_minima()
     for clase in datos.clases:
         if clase.id in (MATE_A, MATE_B):
@@ -29,7 +29,7 @@ def _ana_sobrecargada() -> DatosEscuela:
     ana = datos.profesores[ANA - 1]
     ana.disponible_toda_la_jornada = False
     ana.disponibilidad = [Disponibilidad(dia=d, inicio=480, fin=580) for d in ("L", "M")]
-    ana.carga_max_diaria_min = 50
+    ana.carga_max_diaria = 1
     return datos
 
 
@@ -62,7 +62,7 @@ def test_nombra_al_profesor_y_a_los_grupos() -> None:
     assert diagnostico.minimo
     assert diagnostico.familias == ["carga", "curricular"]
     assert diagnostico.mensaje == (
-        "El conflicto involucra los límites de carga de Ana (máximos y tiempo continuo), las 2 "
+        "El conflicto involucra los límites de carga de Ana (máximos y clases seguidas), las 2 "
         "horas de Matemáticas de 1°A y las 2 horas de Matemáticas de 1°B."
     )
     assert Enlace("profesor", ANA, "Ana") in diagnostico.enlaces
@@ -73,9 +73,9 @@ def test_nombra_al_profesor_y_a_los_grupos() -> None:
 def test_nombra_la_carga_minima() -> None:
     """Con carga mínima, el texto de la familia «carga» la menciona."""
     datos = _ana_sobrecargada()
-    datos.profesores[ANA - 1].carga_min_semanal_min = 50
+    datos.profesores[ANA - 1].carga_min_semanal = 1
     diagnostico = diagnosticar(datos)
-    assert "los límites de carga de Ana (carga mínima, máximos y tiempo continuo)" in (
+    assert "los límites de carga de Ana (carga mínima, máximos y clases seguidas)" in (
         diagnostico.mensaje
     )
 
@@ -120,14 +120,15 @@ def test_presupuesto_agotado() -> None:
 
 
 def _pequeno_infactible(ruta: Path) -> Path:
-    """Ed. Física (10 h en la semana) con sus dos profesores a una hora por día en 2 días."""
+    """Ed. Física (10 h en la semana) con sus dos profesores en un solo día y a lo más 2 clases
+    seguidas: la validación no lo ve (cuenta franjas sin las rachas), el generador sí."""
     crear_ejemplo(ruta)
     with Repositorio.abrir(ruta, respaldo_diario=False) as repo:
         datos = repo.cargar_datos()
         for profesor in datos.profesores:
             if profesor.nombre in ("Irene Castro", "Luis Navarro"):
-                profesor.max_dias = 2
-                profesor.carga_max_diaria_min = 50
+                profesor.max_dias = 1
+                profesor.max_clases_seguidas = 2
                 repo.guardar(profesor)
     return ruta
 
